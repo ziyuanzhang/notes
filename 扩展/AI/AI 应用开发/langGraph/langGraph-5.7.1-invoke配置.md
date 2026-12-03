@@ -1,4 +1,4 @@
-## invoke 配置
+## langGraph-5.7.1-invoke配置
 
 - Config 通常指 RunnableConfig，常见配置：
   RunnableConfig 属于 LangChain Core 的 Runnable 体系，直接复用了 LangChain Core 的配置机制。
