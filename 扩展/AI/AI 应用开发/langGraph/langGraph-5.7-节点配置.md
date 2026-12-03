@@ -426,12 +426,391 @@ def my_node(state: State, runtime: Runtime):
 
 Drain 可以理解为：通知正在运行的 Graph：服务准备关闭，尽量不要再启动昂贵的新工作。
 
+本质是：在收到关闭信号后，不再接收新任务，但允许正在处理的任务在安全边界内完成，并保存可恢复状态，最终干净退出。
+
+1. 服务器如何发起 SIGTERM？
+   在生产环境中，SIGTERM 通常由容器编排平台或进程管理器发出，目的是通知进程“请准备关闭”：
+   - Kubernetes：当 Pod 被删除、节点维护或滚动更新时，K8s 会向容器内的主进程（PID 1）发送 SIGTERM。
+   - Docker：执行` docker stop <container_id>` 时，Docker 默认发送 SIGTERM。
+   - Systemd / Supervisor：执行 `systemctl stop` 或重启服务时发送。
+   - 手动触发：在终端执行 `kill -15 <pid>`。
+2. LangGraph 如何“接住” SIGTERM？
+   LangGraph 通过 RunControl 和 Python 的 signal 模块来接收并处理这个信号。核心逻辑是：捕获信号 -> 调用 request_drain() -> 设置内部标志位。
+
+```python
+import signal
+import asyncio
+from langgraph.runtime import RunControl
+from langgraph.errors import GraphDrained
+
+# 1. 创建运行控制器
+control = RunControl()
+
+# 2. 定义信号处理函数
+def on_sigterm(signum, frame):
+    # 收到 SIGTERM 时，请求排水，并记录原因
+    print("收到 SIGTERM，开始优雅停机...")
+    control.request_drain("sigterm")
+
+# 3. 将信号处理函数注册到系统
+signal.signal(signal.SIGTERM, on_sigterm)
+
+# 4. 在调用图时，传入 control 对象
+async def main():
+    try:
+        result = await graph.ainvoke(
+            {"query": "..."},
+            config={"configurable": {"thread_id": "123"}},
+            control=control,  # 关键：将控制器注入图运行时
+            durability="sync" # 建议配合 sync 确保持久化
+        )
+    except GraphDrained as exc:
+        # 5. 捕获 Drain 异常，标记为可恢复
+        print(f"图已安全停机，原因: {exc.reason}")
+        # 这里可以调用数据库更新状态为 resumable
+```
+
+```text
+1. 操作系统发送 SIGTERM 给 Python 进程
+      ↓
+2. signal.signal 捕获信号，触发 on_sigterm()
+      ↓
+3. on_sigterm() 调用 control.request_drain("sigterm")
+      ↓
+4. RunControl 内部设置 drain_requested = True
+      ↓
+5. LangGraph Pregel Loop 在下一个 Super-step 边界检查到该标志
+      ↓
+6. 完成当前节点执行 -> 写入 Checkpoint -> 抛出 GraphDrained 异常
+      ↓
+7. 外层 except GraphDrained 捕获异常，进程安全退出
+```
+
+❗Drain 不是立即杀死当前 Python 函数，也不是自动保证整张 Graph 已经完成所有工作。
+
+它提供的是运行控制信号。
+
+节点是否检查信号、是否跳过任务、如何保存业务状态，需要开发者设计。
+
 ### 3.9 Node Caching：节点缓存
 
-## 四、工作原理
+当某个节点执行成本很高，而且相同输入可能重复出现时，可以缓存执行结果。
 
-## 五、
+- 要启用缓存，需要两个东西：
+  1. Graph 编译时提供 Cache。
+  2. Node 设置 CachePolicy。
 
-## 六、
+```python
+from langgraph.cache.memory import InMemoryCache
+from langgraph.types import CachePolicy
 
-## 七、
+builder.add_node(
+    "expensive_node",
+    expensive_node,
+    cache_policy=CachePolicy(ttl=3),
+)
+
+graph = builder.compile(
+    cache=InMemoryCache()
+)
+# -- 第一次：执行 ---------------------------------
+graph.invoke(
+    {"x": 5},
+    stream_mode="updates",
+)
+# [
+#     {"expensive_node": {"result": 10}}
+# ]
+# -- 第二次：执行 ---------------------------------
+graph.invoke(
+    {"x": 5},
+    stream_mode="updates",
+)
+# [
+#     {
+#         "expensive_node": {"result": 10},
+#         "__metadata__": {"cached": True}
+#     }
+# ]
+```
+
+- 配置缓存需要两个步骤。
+  1. InMemoryCache： 提供缓存存储
+  2. CachePolicy：定义节点缓存规则
+  - CachePolicy 的两个关键属性
+    1. key_func：用于构建缓存 Key。
+       - 默认使用节点输入的哈希值（通过 pickle）。
+
+    2. ttl：缓存过期时间，单位为秒。
+       - 不设置时，缓存条目不会因为 TTL 自动过期。
+
+#### 缓存的边界
+
+缓存只适合输入相同、计算结果可复用的节点。
+
+- 生产环境需要特别注意：
+  1. 缓存 Key 必须考虑影响结果的全部输入。
+  2. 模型版本、Prompt 版本、租户权限等如果影响结果，需要纳入缓存隔离设计。
+  3. 多租户不能错误地共享具有权限差异的缓存结果。
+  4. 缓存过期不等于业务数据自动保持一致。
+  5. InMemoryCache 是进程内缓存，不等于分布式共享缓存。
+
+## 四、工代码解读：整合一个生产级节点
+
+```python
+import asyncio
+from typing import Literal
+from typing_extensions import TypedDict
+
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+from langgraph.types import RetryPolicy, TimeoutPolicy, CachePolicy, Command
+from langgraph.errors import NodeError
+from langgraph.cache.memory import InMemoryCache
+
+# -- 0. 补充缺失的搜索函数 -----------------------
+async def search_documents(query: str, mode: str):
+    await asyncio.sleep(0.1) # 模拟 IO
+    return [f"Result for '{query}' via {mode}"]
+
+# -- 1. State -----------------------
+class State(TypedDict):
+    query: str
+    documents: list
+    status: str
+
+# -- 2. Runtime Context -----------------------
+class ContextSchema(TypedDict):
+    search_mode: str
+
+# -- 3. 业务 Node -----------------------
+async def retrieve_node(
+    state: State,
+    runtime: Runtime[ContextSchema],
+):
+    info = runtime.execution_info
+    if info and info.node_attempt > 1:
+        print(f"当前为第 {info.node_attempt} 次尝试")
+
+    # Drain 检查
+    if runtime.drain_requested:
+        print("检测到 Drain 请求，跳过昂贵操作")
+        return {"status": "skipped"}
+
+    search_mode = runtime.context["search_mode"]
+    documents = await search_documents(state["query"], mode=search_mode)
+    return {
+        "documents": documents,
+        "status": "success",
+    }
+
+# -- 4. Error Handler (修复类型注解) -----------------------
+def retrieve_error_handler(
+    state: State,
+    error: NodeError,
+) -> Command[Literal["fallback"]]: # 必须添加返回类型
+    print(f"捕获到错误: {error}")
+    return Command(
+        update={
+            "status": "failed",
+            "documents": [],
+        },
+        goto="fallback",
+    )
+
+# -- 5. 备用节点 -----------------------
+def fallback_node(state: State):
+    return {"status": "fallback_completed"}
+
+# -- 6. Graph 构建 -----------------------
+builder = StateGraph(State, context_schema=ContextSchema)
+
+builder.add_node(
+    "retrieve",
+    retrieve_node,
+    retry_policy=RetryPolicy(max_attempts=3),
+    timeout=TimeoutPolicy(run_timeout=10),
+    error_handler=retrieve_error_handler,
+    cache_policy=CachePolicy(ttl=60),
+)
+
+builder.add_node("fallback", fallback_node)
+
+builder.add_edge(START, "retrieve")
+builder.add_edge("retrieve", END)  # 修复：补充成功后的路径
+builder.add_edge("fallback", END)
+
+graph = builder.compile(cache=InMemoryCache())
+
+# -- 7. Invoke -----------------------
+async def main():
+    result = await graph.ainvoke(
+        {
+            "query": "LangGraph 是什么？",
+            "documents": [],
+            "status": "pending",
+        },
+        context={"search_mode": "hybrid"},
+    )
+    print("最终结果:", result)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+- 业务状态 : State
+- 运行时参数 : ContextSchema
+- 读取运行时参数 : runtime.context
+- 重试 : RetryPolicy
+- 超时 : TimeoutPolicy
+- 异常恢复 : error_handler
+- 执行信息 : runtime.execution_info
+- 优雅关闭 : runtime.drain_requested
+- 节点缓存 : CachePolicy
+- 缓存存储 : InMemoryCache
+- 异常后路由 : Command
+
+## 五、能力边界
+
+| 能力            | LangGraph 提供      | 开发者仍需负责         |
+| --------------- | ------------------- | ---------------------- |
+| Runtime Context | 参数注入机制        | 参数来源、校验和权限   |
+| Retry           | 自动重试机制        | 异常分类、幂等性       |
+| Timeout         | 异步节点超时控制    | 合理设置超时时间       |
+| Error Handler   | 节点失败恢复入口    | 补偿业务逻辑           |
+| Node Defaults   | 统一配置机制        | 设计合理的默认策略     |
+| Execution Info  | 执行身份和重试信息  | 日志、审计和追踪       |
+| Server Info     | Agent Server 元数据 | 部署和认证配置         |
+| Drain           | 优雅关闭信号        | 任务退出和资源清理     |
+| Cache           | 节点结果缓存机制    | 缓存隔离、失效和一致性 |
+
+- 特别强调几个问题：
+  1. Retry 不等于业务幂等【唯一id】
+  2. Timeout 不等于所有底层操作都已停止【调用的第三方】
+  3. Cache 不等于完整的分布式缓存系统
+  4. LangGraph 不负责完整的分布式监控
+  5. LangGraph 不负责完整的权限系统
+
+## 六、对比
+
+| 概念         | 解决的问题                         |
+| ------------ | ---------------------------------- |
+| State        | 工作流节点之间如何共享业务数据？   |
+| Context      | 如何向一次运行提供外部上下文？     |
+| Runtime      | 节点如何访问运行时能力？           |
+| Config       | 如何控制一次 Runnable 执行的配置？ |
+| Store        | 如何保存跨运行、跨会话的长期数据？ |
+| Checkpointer | 如何保存和恢复某个线程的执行状态？ |
+
+- ❗注意：
+  - State ≠ Store：State 是当前工作流状态；Store 是长期共享存储。
+  - Context ≠ Config：Context 是应用定义的运行上下文；Config 是 LangChain Runnable 的执行配置。
+  - Runtime ≠ Context：Runtime 是运行时对象，Context 是 Runtime 暴露的其中一部分数据。
+
+| 概念        | 作用                         | 典型应用场景                                                           |
+| :---------- | :--------------------------- | :--------------------------------------------------------------------- |
+| **Context** | 传递单次运行的**静态依赖**   | 传入用户 ID、权限、租户信息、数据库连接等                              |
+| **Runtime** | 节点访问**运行时能力**的入口 | 工具内部读取 Context、读写长期记忆（Store）、发送自定义流式进度        |
+| **Config**  | 控制 Runnable 的**执行行为** | 添加追踪标签（tags）、元数据（metadata）、限制并发数、限制最大递归次数 |
+
+通过这种设计，LangChain 将业务数据（Context）、执行能力（Runtime）和运行控制（Config）进行了清晰的解耦，使得 Agent 的代码更加模块化且易于测试。
+
+## 七、自主可控性
+
+### 第一类：LangGraph 本地核心能力【自主可控】
+
+- Runtime Context
+- Retry Policy
+- Timeout
+- Error Handler
+- Node Defaults
+- Execution Info
+- Node Cache
+- Drain Runtime API
+
+可以在自己的 Python 服务中使用，不要求部署 LangSmith Agent Server。
+
+### 第二类：可替换的基础设施【可自主部署】
+
+- InMemoryCache
+- SqliteCache
+- 自定义缓存实现
+- 自己的日志系统
+- 自己的异常审计系统
+
+根据实际部署需求，可以选择本地实现或自建基础设施。
+
+### 第三类：平台相关能力【存在绑定】
+
+- runtime.server_info
+- assistant_id
+- graph_id
+- Agent Server 认证用户信息
+
+依赖 LangSmith Agent Server 的部署环境，不能假设本地运行也能获得这些信息。
+
+## 八、总结
+
+- State：【数据层（Data）】，我现在处理的业务数据是什么？
+
+  负责工作流的数据流转与状态更新。
+
+- Context：【上下文与依赖注入层（Context / Dependency Injection）】，本次运行需要哪些外部信息？
+
+  负责向工作流提供业务上下文和依赖。
+
+- Runtime：【执行环境层（Execution Runtime）】节点运行时能够使用哪些能力？
+
+  负责向节点提供运行时访问入口。
+
+###
+
+- Configure nodes：节点运行时配置体系
+  - Runtime Configuration
+
+    ContextSchema → runtime.context
+
+    决定本次运行采用什么参数。
+
+  - Fault Tolerance
+
+    RetryPolicy → TimeoutPolicy → error_handler
+
+    保证节点具备基本的失败处理能力。
+
+  - Runtime Inspection
+
+    execution_info → server_info → drain_requested
+
+    获取执行身份、服务信息和关闭状态。
+
+  - Performance & Configuration
+
+    set_node_defaults() → CachePolicy
+
+    统一节点策略并减少重复计算。
+
+<img src="./img/langGraph-5.7-节点配置.png" alt='节点配置' width=800 />
+
+### 最需要记住的 API
+
+| API                     | 一句话理解                |
+| ----------------------- | ------------------------- |
+| context_schema          | 定义运行时上下文结构      |
+| runtime.context         | 读取本次运行参数          |
+| RetryPolicy             | 节点失败后重试            |
+| timeout                 | 限制异步节点执行时间      |
+| error_handler           | 节点重试耗尽后的恢复入口  |
+| set_node_defaults()     | 设置 Graph 级节点默认配置 |
+| runtime.execution_info  | 获取当前执行信息          |
+| runtime.server_info     | 获取 Agent Server 信息    |
+| runtime.drain_requested | 检查是否收到关闭请求      |
+| CachePolicy             | 定义节点缓存策略          |
+| InMemoryCache           | 提供内存缓存              |
+
+Graph 定义执行结构，State 管理执行数据，Context 注入运行参数，Edge / Command 控制执行流程，Configure nodes 管理节点运行策略。
+
+### 这两篇的关系：
+
+- Configure nodes：告诉你有哪些配置，以及如何使用。
+- Fault tolerance：深入解释这些配置在运行时究竟如何工作。

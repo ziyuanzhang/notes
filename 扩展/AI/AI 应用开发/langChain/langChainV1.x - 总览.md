@@ -1,7 +1,8 @@
 # langChain-V1.x - 总览
 
-- LangChain = 零件/高层 Agent 框架
+- LangChain Core = 基础协议与抽象层（一切的基础）
 - LangGraph = Agent 的流程引擎/运行时
+- LangChain = 零件/高层 Agent 框架
 - Deep Agents = 在 LangGraph 之上封装好的“高级 Agent Harness（智能体运行套件）”
 - Managed Deep Agents = 把 Deep Agents 托管到 LangSmith 云上运行
 - LangSmith = 观测、评估、调试、部署平台，不是 Agent 框架本身
@@ -10,6 +11,7 @@
 
 | 东西            | 主要负责                                                   |
 | --------------- | ---------------------------------------------------------- |
+| LangChain Core  | 生态基础层                                                 |
 | **LangGraph**   | Agent 怎么运行、状态、流程、暂停/恢复                      |
 | **LangChain**   | Model、Tool、Prompt、Middleware、Agent 等开发组件          |
 | **Deep Agents** | Planning、Todo、Files、Subagents、Skills 等高级 Agent 能力 |
