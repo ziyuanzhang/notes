@@ -58,3 +58,33 @@ LangGraph
 它是条件路由函数，负责根据当前 State 决定下一步走哪条边。不会额外产生一个叫 router 的节点。
 
 ## 四、工作原理
+
+get_graph() 负责取得可绘制的 Graph 表示，后面的 draw_xxx() 负责转换为指定格式。
+
+1. 获取 Graph 结构: 它返回可绘制的 Graph 表示对象。
+
+   注意它不是原来的 StateGraph 构建器，也不是执行中的 State。
+
+2. 输出格式
+   - draw_mermaid(): Mermaid 文本
+   - draw_mermaid_png() :PNG 图片
+
+## 五、 绘图方式
+
+1. Mermaid：默认方案
+
+   如果 Graph 结构包含企业内部节点名称、业务流程等信息，就需要考虑把 Mermaid 文本发送给外部服务的隐私风险。
+
+2. Mermaid + Pyppeteer：本地渲染
+
+   它将渲染方式切换到 Pyppeteer。Pyppeteer 是 Python 对 Chromium 浏览器自动化能力的封装。
+
+3. Graphviz：另一种绘图引擎
+
+   这里不再使用 Mermaid，而是使用 Graphviz。
+
+   需要安装：还需要安装系统级 Graphviz 二进制程序。
+
+- 两者的区别：
+  - draw_mermaid_png()：基于 Mermaid 语法渲染 PNG。
+  - draw_png()：基于 Graphviz 绘图能力生成 PNG。
