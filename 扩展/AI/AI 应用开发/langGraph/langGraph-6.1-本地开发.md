@@ -708,6 +708,12 @@ AgentRuntimeService
 - Agent Server：解决 Agent 怎么作为服务运行。
 - Deployment：解决 Agent 服务在哪里运行、如何维护。
 
+## 一句话
+
+模式一是你自己建造 Agent 运行管理体系，LangGraph 提供执行引擎。
+
+模式二是你使用 LangGraph 官方提供的 Agent 运行管理体系，FastAPI 负责业务管理。
+
 ### 后续
 
 建议按照这个顺序继续：
