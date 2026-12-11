@@ -149,7 +149,7 @@ async def get_current_user(
           │                   │
           └─────────┬─────────┘
                     ↓
-                  JWT
+                   JWT
                     │
                     ↓
               客户端保存 Token
