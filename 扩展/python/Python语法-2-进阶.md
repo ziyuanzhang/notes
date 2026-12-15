@@ -798,6 +798,17 @@ class BusinessError(Exception):
 |            | itertools                                                       | 常用 , 高效迭代器工具                |
 |            | contextlib                                                      | 常用, 构建上下文管理器               |
 
+| 任务                 | 常用入口                                                           |
+| -------------------- | ------------------------------------------------------------------ |
+| 文件、目录与临时路径 | `pathlib`、`shutil`、`tempfile`                                    |
+| 数据读写与配置       | `json`、`csv`、`tomllib`（读取 TOML）、`sqlite3`                   |
+| 日期、时区与数值     | `datetime`、`zoneinfo`、`decimal`、`statistics`                    |
+| 集合与迭代           | `collections`、`itertools`、`functools`                            |
+| 日志、命令行与测试   | `logging`、`argparse`、`unittest`                                  |
+| 并发与子进程         | `asyncio`、`concurrent.futures`、`subprocess`                      |
+| 摘要、随机令牌与编码 | `hashlib`、`hmac`、`secrets`、`base64`                             |
+| 专门场景             | `tkinter` 用于桌面 GUI，`email` 用于邮件消息，`ast` 用于语法树分析 |
+
 ## 14.2 `pathlib` 与 `os.path`
 
 新代码通常优先考虑 `pathlib`：
