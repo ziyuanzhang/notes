@@ -104,3 +104,5 @@ agent = create_deep_agent(
     permissions=permissions,
 )
 ```
+
+> 默认允许意味着如果只配置了 allow 规则而没有兜底 deny，未匹配路径会被放行。生产环境建议显式加兜底规则。

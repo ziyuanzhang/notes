@@ -143,6 +143,8 @@ agent = create_deep_agent(
 
 ❗注意，memory= 不是 Store，也不是存储引擎。它声明的是记忆资源的路径
 
+> memory=["/memories/AGENTS.md"] 只是**声明记忆资源路径**；真正决定读写位置的是 Backend 路由 + Namespace。路径声明和存储实现是解耦的。
+
 ### 3.2 User-scoped memory：用户级记忆
 
 ```python
@@ -288,3 +290,9 @@ Skills vs Memory: Skills 偏向告诉 Agent 如何执行任务，Memory 偏向�
 ### 5.1 只读记忆 与 可写记忆
 
 ### 5.2 Concurrent writes：多个 Thread 同时写记忆
+
+- 并发写：多 Thread 同时 edit_file 同一记忆文件可能冲突，需依赖 Store 的原子性/版本控制或后台整理合并；
+
+- 共享记忆注入风险：Agent-scoped / Organization-scoped 记忆若可被普通用户写入，会成为 Prompt Injection 入口，应默认只读、由管理员维护；
+
+- Namespace 服务端构造：原文已强调，建议在分类表中标为 安全红线。

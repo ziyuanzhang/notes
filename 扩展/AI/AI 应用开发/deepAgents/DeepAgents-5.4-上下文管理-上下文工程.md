@@ -120,8 +120,11 @@ Complete System Prompt
 
 ## 四、Runtime Context：每次运行时传入什么配置？
 
-Runtime Context 不会自动加入模型提示词。只有当工具、Middleware 或其他逻辑读取它，并将其加入消息或 System Prompt 时，模型才会看到相应内容。
-Runtime Context 会传播给子 Agent，因此子 Agent 可以获得父 Agent 的运行上下文。
+> Runtime Context 不会自动加入模型提示词。只有当工具、Middleware 或其他逻辑读取它，并将其加入消息或 System Prompt 时，模型才会看到相应内容。
+
+> Runtime Context 是“给工具/Middleware 读的”，不是“给模型看的”，除非显式注入消息。
+
+> Runtime Context 会传播给子 Agent，因此子 Agent 可以获得父 Agent 的运行上下文。
 
 ```python
 from dataclasses import dataclass

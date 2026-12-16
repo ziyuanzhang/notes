@@ -13,6 +13,7 @@ Backend 不是 Agent 的“工具”，而是 Agent 文件系统工具背后的�
              ┌──────────┼───────────┐
              ▼          ▼           ▼
        localShell   Filesystem    Sandbox
+                   （虚拟文件系统）
                         │
                         ▼
               Filesystem Middleware
@@ -26,7 +27,7 @@ Backend 不是 Agent 的“工具”，而是 Agent 文件系统工具背后的�
         └───────────────┬───────────────┘
                         │ 操作通过 Backend 执行
                         ▼
-                     Backend (Filesystem Tools 操作的实际数据层适配器)
+                     Backend (Filesystem Tools 操作的实际数据 层适配器)
                         │
        ┌────────────────┼─────────────────┐
        ↓                ↓                 ↓
@@ -42,6 +43,9 @@ Backend 不是 Agent 的“工具”，而是 Agent 文件系统工具背后的�
  # 1. Backend 决定 Agent 如何操作文件；
  # 2. State / Store 决定数据通过什么机制管理；
  # 3. 数据库等基础设施决定数据如何持久化。
+ # -- 调用链是：Tool → Backend → 具体存储介质。 -------
+ # Backend 是文件操作的适配器层，不是执行环境；
+ # 执行环境是 Sandbox/LocalShell 的职责。
  # ======= 简化 =======================================================================
  Agent 想操作文件
       ↓
@@ -237,6 +241,8 @@ LLM 需要“看到工具失败”，然后 Agent 可以自己决定，所以：
   2. Backend: 由 Deep Agents 使用，为 Agent 提供 ls、read_file、write_file 等文件操作能力。
   3. 虽然两套机制相互独立，但 StateBackend 默认可以把文件内容写入 LangGraph State，而 Checkpointer 又可以保存包含这些文件内容的 State。  
      因此，Backend 不会直接调用 Checkpointer 来持久化文件，但它写入 State 的数据，可能随着 Checkpointer 的保存而被持久化。
+
+  > 不要用 Backend 的持久化来推断 Checkpoint 的持久化，也不要用 Checkpointer 的存在来推断文件数据一定被保存。 两者独立，StateBackend 只是“把文件写进 State”，是否落盘取决于 Checkpointer 配置。
 
 * 可以记成：
   1. Backend → State：决定文件数据写到哪里。

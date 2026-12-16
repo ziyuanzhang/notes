@@ -29,7 +29,7 @@ Client list_tools()
 获取 Tool 定义 # 包含 Tool 的名字、描述、参数 Schema
 ```
 
-list_tools() 本身不是扫描 Python 代码。
+`list_tools()` 读取的是 MCP Server 已经注册并暴露的 Tool 定义（name/description/inputSchema），不是运行时反射 Python 源码。@mcp.tool() 在注册阶段完成 schema 生成与注册。
 
 @tool：注册工具 → list_tools()：发现工具 → call_tool()：执行工具。
 
@@ -54,8 +54,30 @@ list_tools() 本身不是扫描 Python 代码。
                                                           │
                                      ┌────────────────────┼───────────────┐
                                      ▼                    ▼               ▼
-                                Filesystem             Shell           Subagent
-                                ls/read/write/...      execute          task
+                                Filesystem(虚拟FS)             Shell          可选的 task 委派入口
+                                ls/read/write/...      execute
 ```
 
 ## Multimodal Tool Outputs：工具不一定只能返回字符串
+
+## “执行链路”的完整调用顺序
+
+```text
+LLM Tool Call
+  → Agent Runtime 解析
+  → Middleware（Skills / Permissions / Compression）
+  → Policy Wrapper（权限检查）
+  → Tool（filesystem / custom / MCP / shell）
+  → Backend（State / Filesystem / Store / Custom / Composite）
+  → 具体存储介质
+  → 结果（或拒绝/审批）返回 LLM
+```
+
+## 三类 Tool 的失败语义
+
+| Tool 类型                 | 失败时行为                                 | 是否可被 Permissions 保护     |
+| ------------------------- | ------------------------------------------ | ----------------------------- |
+| Custom Tools              | 由你实现决定；建议返回结构化错误而非 raise | ❌ 不自动保护                 |
+| MCP Tools                 | 由 MCP Server 返回错误                     | ❌ 不自动保护                 |
+| Built-in Filesystem Tools | Backend 返回错误信息给 LLM                 | ✅ 受 Permissions 约束        |
+| Shell / Sandbox execute   | 依赖执行环境                               | ❌ Permissions 不覆盖任意命令 |

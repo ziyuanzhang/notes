@@ -1,4 +1,4 @@
-# DeepAgents-4.3-执行环境-沙箱
+# DeepAgents-4.4-执行环境-沙箱
 
 建议把本章放进 Execution Environment（执行环境）→ Sandbox（沙箱）→ Tools（工具）→ Security（安全） 这条主线上理解。
 
@@ -22,8 +22,13 @@ Backend 是 Agent 访问资源的接口抽象；Sandbox 是执行环境及其隔
 1. 整个agent 放沙箱，通过http、websocket、grpc 等协议访问外部资源。
 2. 按需执行的部分，比如执行命令、读写文件，放在沙箱内执行。
 
-## Sandbox 到底能防住什么？
+## Sandbox 能防什么 / 不能防什么
 
-1. Context Injection（上下文注入）
-2. Network Exfiltration（网络外泄）
-3. Secrets Exposure（凭证泄露）
+| 威胁                 | Sandbox 是否缓解 | 说明                                              |
+| -------------------- | ---------------- | ------------------------------------------------- |
+| Context Injection    | 部分             | 隔离执行环境，但不阻止模型被注入后调用工具        |
+| Network Exfiltration | 取决于网络策略   | 沙箱默认不等于断网，需显式配置                    |
+| Secrets Exposure     | 部分             | 需配合 Runtime Context 不入提示词、凭证服务端管理 |
+| 宿主机文件破坏       | ✅               | 隔离文件系统                                      |
+| 任意命令执行         | ✅（隔离内）     | 但沙箱内仍可执行危险操作                          |
+| 跨租户数据泄露       | ❌               | 需 Namespace + 权限 + 认证身份共同保证            |
