@@ -235,9 +235,9 @@ Deep Agents 是一个独立的 deepagents Python 库，建立在 LangChain 的�
 
 ## 四、Deep Agents 的四大核心能力
 
-### 2.1、 Execution environment (执行环境)
+### 4.1、 Execution environment (执行环境)
 
-#### 2.1.1、 Execution Environment：Agent 真正“干活”
+#### 4.1.1、 Execution Environment：Agent 真正“干活”
 
 - 普通 Agent： LLM --> 调用几个 API
 - Deep Agents：
@@ -266,7 +266,7 @@ Deep Agents 是一个独立的 deepagents Python 库，建立在 LangChain 的�
 
     这就已经很接近：Coding Agent / Research Agent（研究型 Agent）/ Data Agent ,而不仅仅是聊天机器人。
 
-#### 2.1.2、 Virtual Filesystem：这是 Deep Agents 很关键的设计
+#### 4.1.2、 Virtual Filesystem：这是 Deep Agents 很关键的设计
 
 virtual Filesystem (虚拟文件系统): Agent 不需要把所有东西都塞进：LLM Context，而可以：
 
@@ -290,16 +290,16 @@ virtual Filesystem (虚拟文件系统): Agent 不需要把所有东西都塞进
 
 - 文件系统实际上成为 Agent 的“外部工作记忆”。
 
-#### 2.1.3、 MCP：Deep Agents 和你之前学的 MCP 完全可以接起来
+#### 4.1.3、 MCP：Deep Agents 和你之前学的 MCP 完全可以接起来
 
-#### 2.1.4、 Code Execution
+#### 4.1.4、 Code Execution
 
 Deep Agents 支持两种：
 
 - Sandbox = 真正操作环境: execute --> shell --> Python / CLI / tests / dependencies
 - Interpreter = 轻量计算环境(非完整 Shell): 例：eval --> JavaScript/Python
 
-### 2.2、Context Management（上下文管理）
+### 4.2、Context Management（上下文管理）
 
 ```bash
                          Agent
@@ -342,7 +342,7 @@ Filesystem(虚拟文件系统) Tools --> Backend --> State / Disk / Store / Hub 
 | SandboxBackend | 沙盒环境           | 隔离执行、安全敏感场景 |
 | Custom Backend | 自定义             | 对接对象存储/云盘等    |
 
-#### 2.2.1. Skills：不要把所有知识塞进 System Prompt
+#### 4.2.1. Skills：不要把所有知识塞进 System Prompt
 
 ```bash
     skills/
@@ -363,7 +363,7 @@ Filesystem(虚拟文件系统) Tools --> Backend --> State / Disk / Store / Hub 
 
 这叫：Progressive Disclosure（渐进式披露）
 
-#### 2.2.2. Memory：长期记忆
+#### 4.2.2. Memory：长期记忆
 
 Deep Agents 使用： AGENTS.md 作为一种 Memory 载体。
 
@@ -397,7 +397,7 @@ Agent 每次进入项目，都可以知道：
 - Memory = 长期规则/偏好/上下文
   1. 这个项目/这个用户长期有什么规则（规则）？
 
-#### 2.2.3. Context Management：Deep Agents 真正的“深”在哪里
+#### 4.2.3. Context Management：Deep Agents 真正的“深”在哪里
 
 ```bash
 Input Context: System Prompt + Memory + Skills + Tools
@@ -416,9 +416,9 @@ Long-term Memory
 | 深委派   | 任务可拆解、可并行、可递归委派             | Subagents + Task Planning                                           |
 | 深可控   | 关键动作可人工审批、可中断恢复             | HITL + LangGraph Durable Execution                                  |
 
-#### 2.2.4. Context Engineering：决定模型当前推理时可见的全部信息集合（System Prompt / Memory / Skills / Tools / 消息历史 / 文件引用 / 媒体），以及这些信息如何被压缩、隔离、卸载和引用。
+#### 4.2.4. Context Engineering：决定模型当前推理时可见的全部信息集合（System Prompt / Memory / Skills / Tools / 消息历史 / 文件引用 / 媒体），以及这些信息如何被压缩、隔离、卸载和引用。
 
-### 2.3、Delegation：委派
+### 4.3、Delegation：委派
 
 #### 2.3.1. Subagent(子代理)：这是 Deep Agents 的另一大特色
 
@@ -428,9 +428,9 @@ Long-term Memory
 
 Planning 并不是 Deep Agents 的核心强制能力。
 
-### 2.4、Steering：行为引导/控制
+### 4.4、Steering：行为引导/控制
 
-#### 2.4.1. Human-in-the-loop
+#### 4.4.1. Human-in-the-loop
 
 底层依赖：LangGraph interrupt / durable execution
 
