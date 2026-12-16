@@ -2,25 +2,21 @@
 
 建议把本章放进 Execution Environment（执行环境）→ Sandbox（沙箱）→ Tools（工具）→ Security（安全） 这条主线上理解。
 
-Backend 决定 Agent 在哪里读写文件、如何执行命令；
-Sandbox 通过隔离的执行环境，限制这些操作对宿主机造成的影响。
+Backend 决定 Agent 「在哪里读写文件、如何执行命令」；Sandbox 通过**隔离的执行环境**限制这些操作对宿主机造成的影响。
 
-❗注意：沙箱不是绝对安全的保险箱。它主要隔离执行环境，并不能自动防止提示词注入、网络数据外泄或 Agent 在沙箱内部执行危险操作。
+## 一、Sandbox 与 Backend 的关系？
 
-## Sandbox 与 Backend 是什么关系？
+二者不在同一层次：Backend 是 Agent 访问资源的**接口抽象**；Sandbox 是执行环境及其**隔离边界**。Sandbox Backend 把二者连接起来。
 
-Backend 和 Sandbox 不是同一个层次的概念。
-Backend 是 Agent 访问资源的接口抽象；Sandbox 是执行环境及其隔离边界。Sandbox Backend 把二者连接起来。
-
-## 沙箱生命周期：一个线程一个，还是多个线程共用？
+## 二、生命周期
 
 - Thread-scoped（线程级沙箱）: 线程结束或 TTL 到期后，环境可以被清理。
-- Assistant-scoped（助手级沙箱）: 生命周期与 Assistant 一致，多个线程共享同一个环境。
+- Assistant-scoped（助手级沙箱）: 与 Assistant 同生命周期，多线程共享。
 
 ## 沙箱位置
 
 1. 整个agent 放沙箱，通过http、websocket、grpc 等协议访问外部资源。
-2. 按需执行的部分，比如执行命令、读写文件，放在沙箱内执行。
+2. 仅「按需执行」部分（例：执行命令、读写文件）放在沙箱内执行。
 
 ## Sandbox 能防什么 / 不能防什么
 
@@ -32,3 +28,5 @@ Backend 是 Agent 访问资源的接口抽象；Sandbox 是执行环境及其隔
 | 宿主机文件破坏       | ✅               | 隔离文件系统                                      |
 | 任意命令执行         | ✅（隔离内）     | 但沙箱内仍可执行危险操作                          |
 | 跨租户数据泄露       | ❌               | 需 Namespace + 权限 + 认证身份共同保证            |
+
+❗注意：**沙箱不是绝对安全的保险箱**。它主要隔离执行环境，并不能自动防止提示词注入、网络数据外泄或 Agent 在沙箱内部执行危险操作。

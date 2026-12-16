@@ -1,7 +1,7 @@
 # DeepAgents-4.3-执行环境-后台权限
 
-Permission = 能不能操作
-Backend = 怎么操作 / 存在哪里
+Permission = 能不能操作；
+Backend = 怎么操作 / 存在哪里；
 
 ```bash
                          Agent Runtime
@@ -21,7 +21,7 @@ Backend = 怎么操作 / 存在哪里
                          （权限控制）
                               │
                               ▼
-                   FilesystemPermission
+                      FilesystemPermission
                        （文件权限规则）
                               │
                        ┌──────┴──────┐
@@ -35,40 +35,31 @@ Backend = 怎么操作 / 存在哪里
                     文件写入
 ```
 
-## Permissions
+## 一、Permissions 解决三个问题 & 管哪些工具
 
-- 主要解决三个问题：
-  1. 操作权限： 可以读，不能写；或者读写都不允许。
-  2. 路径权限： 可以操作 /workspace/，但不能操作 /secrets/。
-  3. 人工审批： 对某些写操作先暂停，等待人类批准。
+1. 操作权限： 可读，不可写；或者读写都不允许。
+2. 路径权限： 可以操作 `/workspace/`，但不能操作 `/secrets/`。
+3. 人工审批： 某些写操作先暂停，等人批准。
 
-- Permissions 管哪些工具？
+| 操作类型 | 涵盖的内置工具                | 典型用途             |
+| -------- | ----------------------------- | -------------------- |
+| read     | ls、read_file、glob、grep     | 浏览、搜索、读取文件 |
+| write    | write_file、edit_file、delete | 创建、修改、删除文件 |
 
-  | 操作类型 | 涵盖的内置工具                | 典型用途             |
-  | -------- | ----------------------------- | -------------------- |
-  | read     | ls、read_file、glob、grep     | 浏览、搜索、读取文件 |
-  | write    | write_file、edit_file、delete | 创建、修改、删除文件 |
+**匹配顺序**：第一个匹配的规则决定结果；没有任何规则匹配则默认允许。先查例外 → 再查一般规则 → 最后兜底。
 
-- 第一个匹配的规则决定结果；如果没有任何规则匹配，则默认允许。
-- 先检查例外，再检查一般规则，最后兜底。
+## 二、三条边界
 
-## 边界
+1. delete 删除目录时更严格：删除目录会检查**目标目录及其所有后代**的 write 权限，只要有一个后代被禁，整目录删除即被拒绝（不会「只删允许删的部分」）。
 
-1. delete 删除目录时更严格;
-   - 删除目录时会检查目标目录及其所有后代路径的 write 权限。只要有一个后代路径被禁止，整个目录删除操作就会被拒绝，而不是只删除允许删除的部分。
+2. CompositeBackend + Sandbox 限制：若默认后端是 Sandbox，权限规则必须限定在**已知路由前缀**内。
 
-2. CompositeBackend 与 Sandbox 的限制;
-   - 如果 CompositeBackend 的默认后端是 Sandbox，权限规则必须限定在已知的路由前缀内。
+3. 父/子 Agent 权限：子 Agent 默认继承父 Agent 权限；**但一旦在子 Agent 定义里单独设 permissions，是完全替换而非追加**。
 
-3. 父 Agent 与子 Agent 的权限关系;
-   - 默认情况下，子 Agent 继承父 Agent 的权限。
-   - 如果在子 Agent 的定义中单独设置 permissions，则会完全替换父 Agent 的规则，而不是在父规则上追加几条。
+## 为什么配置了 Permissions仍然可能不安全？
 
-## 为什么配置了 Permissions，系统仍然可能不安全？
-
-permissions 只作用于以下内置文件工具：ls、read_file、glob、grep、write_file、edit_file、delete
-
-它不会自动保护自定义工具、MCP 工具，也不适用于能够任意执行命令的 Sandbox 后端。
+Permissions 只作用于**内置文件工具**（ls/read_file/glob/grep/write_file/edit_file/delete）。
+它**不保护**自定义工具、MCP 工具，也**不适用于能任意执行命令的 Sandbox 后端**。
 
 ## demo
 
@@ -85,8 +76,8 @@ permissions = [
 
     # 允许工作区内其他文件
     FilesystemPermission(
-        operations=["read", "write"], # 限制什么操作,;["read"]、["write"] 或二者同时指定。
-        paths=["/workspace/**"], # 限制哪些路径; 使用 Glob 模式，例如 /workspace/**、/workspace/.env。
+        operations=["read", "write"], # 限制什么操作;["read"]、["write"] 或二者同时指定。
+        paths=["/workspace/**"], # 限制哪些路径; 使用 Glob 模式，例：/workspace/**、/workspace/.env。
         mode="allow", # 匹配后如何处理; allow 允许、deny 拒绝、interrupt 暂停并请求人工审批。
     ),
 
@@ -94,7 +85,7 @@ permissions = [
     FilesystemPermission(
         operations=["read", "write"],
         paths=["/**"],
-        mode="deny",
+        mode="deny", # 兜底
     ),
 ]
 
@@ -105,4 +96,4 @@ agent = create_deep_agent(
 )
 ```
 
-> 默认允许意味着如果只配置了 allow 规则而没有兜底 deny，未匹配路径会被放行。生产环境建议显式加兜底规则。
+> （安全红线）：默认允许意味着「只配 allow、不配兜底 deny」时未匹配路径会被放行。**生产环境务必显式加兜底 deny**。

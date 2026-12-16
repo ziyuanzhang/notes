@@ -1,7 +1,5 @@
 # DeepAgents-4.2-执行环境-后台
 
-Backend 不是 Agent 的“工具”，而是 Agent 文件系统工具背后的“存储/执行实现”。
-
 ```bash
                                 Deep Agent
                                     │
@@ -91,37 +89,47 @@ Backend.read("/workspace/a.py")
 | `grep`       | 搜索文件内容    |
 | `execute`    | 执行 Shell 命令 |
 
-## Backend 到底是什么?
+## 一、Backend(后台)本质：文件操作适配器，不是执行环境
 
-文件系统工具背后的“文件操作适配器”。
+- Backend 不是 Agent 的「工具」，而是 Filesystem Tools 背后的「存储/执行实现」。
+- 调用链是 Tool → Backend → 具体存储介质。
+- read_file 本身不决定「去哪读」，是 Backend 抽象决定数据落在哪里。
 
-- Backend作用: 把“文件操作”和“文件存储”解耦, 是文件系统工具背后的实现.
+`Agent 想操作文件 → filesystem tools → Backend → 具体存储介质`
+
+- ❗ 三点分层（务必分清）：
+  - ① Backend 决定 Agent 如何操作文件；
+  - ② State / Store 决定数据用什么机制管理；
+  - ③ 数据库等基础设施决定数据如何持久化。
 
 ❗ Tool API 不变，Backend 可以换。这是这篇文章最核心的架构思想。
 
-1. StateBackend:(默认) Deep Agent 默认没有操作你电脑真实文件系统。
-   - 不同对话相互隔离
+## 二、Backend 家族
 
-   StateBackend = 当前对话/Thread 的文件；
-   StoreBackend = 可以跨对话共享的持久文件；
+| Backend                  | 落地位置                            | 关键点                                              |
+| ------------------------ | ----------------------------------- | --------------------------------------------------- |
+| **StateBackend**（默认） | LangGraph State                     | 默认不碰真实磁盘；不同对话相互隔离                  |
+| **StoreBackend**         | LangGraph Store（可→PostgreSQL 等） | 跨 thread 持久化；**namespace 决定谁能看到**        |
+| **FilesystemBackend**    | 本地真实磁盘                        | `root_dir` 定根；`virtual_mode=True` 才能限制在根内 |
+| **LocalShellBackend**    | = FilesystemBackend + execute       | 在真实机器执行命令(不隔离)                          |
+| **Sandbox（Backend）**   | 隔离环境执行                        | = 能执行 + 隔离                                     |
+| **CustomBackend**        | 自定义（S3/OSS/DB/NAS…）            | 实现 `BackendProtocol` 即可（面向接口/适配器模式）  |
+| **CompositeBackend**     | 路由                                | 本质是 **Backend Router**                           |
+| **ContextHubBackend**    | LangSmith Context Hub               | 把 Agent 的 filesystem 放进 Context Hub             |
 
-2. StoreBackend: 跨 Thread 持久化。
-
-   ❗StoreBackend 的 namespace 非常重要: Backend 决定存哪里，namespace 决定谁能看到。
+1. StoreBackend 的 namespace 心智图（谁能看到）：
 
    ```bash
-      Store
-       ├── user-A
-       │     └── memories
-       │
-       ├── user-B
-       │     └── memories
-       │
-       └── user-C
-             └── memories
+   Store ─┬─ user-A ─ memories
+          ├─ user-B ─ memories
+          └─ user-C ─ memories
    ```
 
-3. FilesystemBackend: 是真实磁盘
+2. StoreBackend vs CustomBackend
+   - StoreBackend : 复用框架数据访问机制 → LangGraph Store（统一接口/namespace/键值）→ 具体 Store 实现
+   - CustomBackend : 自己实现文件操作与存储适配 → 自定义读写逻辑 → 自选存储系统（S3/OSS/NAS/自有DB）
+
+3. FilesystemBackend：真实磁盘
 
    ```bash
      FilesystemBackend(
@@ -130,82 +138,26 @@ Backend.read("/workspace/a.py")
      )
    ```
 
-4. LocalShellBackend: 在 FilesystemBackend 基础上再增加：execute
+4. CompositeBackend: 本质就是 Backend Router
 
-   LocalShellBackend + virtual_mode=True 仍然不能当真正 Sandbox: 因为 Shell 本身可以绕过文件路径限制。
+   ```text
+   request path → CompositeBackend
+                     ├── /memories/*  → StoreBackend
+                     ├── /workspace/* → FilesystemBackend
+                     └── 其他         → StateBackend（default）
+   ```
 
-5. Sandbox = 隔离执行环境
-   - LocalShellBackend --> 你的机器 --> 直接执行 Shell
-   - Sandbox --> 隔离环境 --> 执行 Shell
+### 勘误/澄清（原文易踩的坑）
 
-   - LocalShell = 能执行，但不隔离
-   - Sandbox = 能执行 + 隔离
+- virtual_mode=True ≠ 真正 Sandbox：LocalShellBackend + virtual_mode=True 仍不能当沙箱，因为 Shell 本身可绕过文件路径限制。真正隔离要靠 Sandbox；
+- Filesystem Tools 列表里的 execute 实为 Shell/Harness 能力，不属文件系统权限管控范围；
+  - delete 删除目录更严格
 
-6. Custom Backend: 实现 BackendProtocol 即可，这就是经典的：面向接口编程 / Adapter Pattern
+## 三、为什么失败不允许直接 raise exception？
 
-   Backend Protocol 就是一个抽象接口
-
-7. CompositeBackend = Backend 路由器
-
-- Backend → 数据/文件放哪里？
-- Permission → Agent 能不能碰？
-- Sandbox → Agent 在哪里执行？
-- Memory → 哪些信息跨 Thread 保留？
-
-### StoreBackend vs CustomBackend
-
-```bash
-StoreBackend:  复用框架提供的数据访问机制
-  ↓
-LangGraph Store: 统一的存取接口、namespace、键值数据管理
-  ↓
-具体 Store 实现及其底层存储: 例如内存或支持的数据库实现
-# --------------------------------------------------------
-CustomBackend: 你自己实现文件操作和存储适配
-  ↓
-自定义读写逻辑: 路径解析、权限校验、文件读写、异常处理等
-  ↓
-你选择的存储系统: 自有数据库、S3、OSS、NAS 等
-```
-
-### CompositeBackend: 本质就是 Backend Router
-
-```bash
-   request path
-        │
-        ↓
-   CompositeBackend
-        │
-        ├── /memories/*  --> StoreBackend
-        │
-        ├── /workspace/*  --> FilesystemBackend
-        │
-        └── 其他 -->  StateBackend
-# -------------------------------------------------
-                    Deep Agent
-                        │
-                CompositeBackend
-                        │
-            ┌───────────┴───────────┐
-            │                       │
-       default                   route
-            │                       │
-            ↓                       ↓
-      StateBackend          FilesystemBackend
-            │                       │
-            ↓                       ↓
-      Agent内部数据              项目代码
-```
-
-### ContextHubBackend: 把 Agent 的 filesystem 放进 LangSmith Context Hub
-
-## 为什么失败不允许直接 raise exception？
-
-LLM 需要“看到工具失败”，然后 Agent 可以自己决定，所以：Backend 的错误是 Agent Loop 的正常信息，而不是直接把整个 Agent 打崩。
+LLM 需要「**看**到工具失败」才能自行决定下一步，所以 Backend 的错误是 Agent Loop 的 **正常信息**，而不是把整个 Agent 打崩。
 
 ## 存储模型
-
-![心智模型](./img/心智模型.png)
 
 ```bash
                       Deep Agent
@@ -230,21 +182,18 @@ LLM 需要“看到工具失败”，然后 Agent 可以自己决定，所以：
        State 中的文件数据
 ```
 
-- LangGraph State: 是 “运行时状态数据(数据本身)”;
-- Checkpointer: 是“保存和恢复这些数据的机制”；
-- LangGraph Store: 跨 thread 的数据存取机制;
-- Backend: Agent 操作文件的抽象接口及其具体实现。
-- 数据库 / 文件系统 / 云存储：具体的底层存储设施。
+| 角色                   | 一句话                             |
+| ---------------------- | ---------------------------------- |
+| LangGraph State        | 运行时状态**数据本身**             |
+| Checkpointer           | 保存/恢复这些数据的**机制**        |
+| LangGraph Store        | **跨 thread** 的数据存取机制       |
+| Backend                | Agent 操作文件的**抽象接口及实现** |
+| 数据库/文件系统/云存储 | **底层存储设施**                   |
 
-* Checkpoint Persistence 和 Deep Agents Backend 是两套独立的机制。
-  1. Checkpoint Persistence: 由 LangGraph 的 Checkpointer 负责，把图执行状态保存起来。
-  2. Backend: 由 Deep Agents 使用，为 Agent 提供 ls、read_file、write_file 等文件操作能力。
-  3. 虽然两套机制相互独立，但 StateBackend 默认可以把文件内容写入 LangGraph State，而 Checkpointer 又可以保存包含这些文件内容的 State。  
-     因此，Backend 不会直接调用 Checkpointer 来持久化文件，但它写入 State 的数据，可能随着 Checkpointer 的保存而被持久化。
+- Checkpoint Persistence 和 Deep Agents Backend 是两套独立的机制。
+  - StateBackend 只是「把文件写进 State」，是否真正落盘取决于 Checkpointer 配置。
+  - Backend → State（文件数据写到哪里）；
+  - Checkpointer → State（图状态如何存/取）；
+  - StoreBackend → Store（文件如何跨 thread 存取）。
 
-  > 不要用 Backend 的持久化来推断 Checkpoint 的持久化，也不要用 Checkpointer 的存在来推断文件数据一定被保存。 两者独立，StateBackend 只是“把文件写进 State”，是否落盘取决于 Checkpointer 配置。
-
-* 可以记成：
-  1. Backend → State：决定文件数据写到哪里。
-  2. Checkpointer → State：决定图状态如何保存和恢复。
-  3. StoreBackend → Store：决定文件如何存取到跨 thread 的数据空间。
+  > 不要用 Backend 的持久化来推断 Checkpoint 的持久化，也不要用 Checkpointer 的存在来推断文件数据一定被保存。
