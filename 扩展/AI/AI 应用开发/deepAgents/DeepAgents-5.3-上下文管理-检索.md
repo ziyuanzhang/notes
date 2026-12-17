@@ -12,45 +12,45 @@
 
 ```bash
 AI 应用
-|
-+-- LLM
-|   |
-|   +-- 根据上下文生成答案
-|   +-- 不能无限读取知识
-|   +-- 训练知识不会自动同步业务数据
-|
-+-- 外部知识访问能力
-    |
-    +-- Knowledge Base（知识库）
-    |   |
-    |   +-- PDF / Word / Markdown
-    |   +-- PostgreSQL / MySQL
-    |   +-- CRM / 内部文档系统
-    |   +-- Web API / MCP 服务
-    |
-    +-- Retrieval（检索能力）
-    |   |
-    |   +-- Document Loaders
-    |   +-- Text Splitters
-    |   +-- Embedding Models
-    |   +-- Vector Stores
-    |   +-- Retrievers
-    |
-    +-- RAG（检索增强生成）
-        |
-        +-- 2-Step RAG
-        |   +-- 应用先检索
-        |   +-- LLM 再生成
-        |
-        +-- Agentic RAG
-        |   +-- Agent 决定是否检索
-        |   +-- Agent 调用工具获取信息
-        |
-        +-- Hybrid RAG
-            +-- 查询优化
-            +-- 检索结果校验
-            +-- 答案质量校验
-            +-- 必要时重新检索或生成
+ |
+ +-- LLM
+ |   |
+ |   +-- 根据上下文生成答案
+ |   +-- 不能无限读取知识
+ |   +-- 训练知识不会自动同步业务数据
+ |
+ +-- 外部知识访问能力
+     |
+     +-- Knowledge Base（知识库）
+     |   |
+     |   +-- PDF / Word / Markdown
+     |   +-- PostgreSQL / MySQL
+     |   +-- CRM / 内部文档系统
+     |   +-- Web API / MCP 服务
+     |
+     +-- Retrieval（检索能力）
+     |   |
+     |   +-- Document Loaders
+     |   +-- Text Splitters
+     |   +-- Embedding Models
+     |   +-- Vector Stores
+     |   +-- Retrievers
+     |
+     +-- RAG（检索增强生成）
+         |
+         +-- 2-Step RAG
+         |   +-- 应用先检索
+         |   +-- LLM 再生成
+         |
+         +-- Agentic RAG
+         |   +-- Agent 决定是否检索
+         |   +-- Agent 调用工具获取信息
+         |
+         +-- Hybrid RAG
+             +-- 查询优化
+             +-- 检索结果校验
+             +-- 答案质量校验
+             +-- 必要时重新检索或生成
 ```
 
 ## 二、Retrieval Pipeline：检索流水线
