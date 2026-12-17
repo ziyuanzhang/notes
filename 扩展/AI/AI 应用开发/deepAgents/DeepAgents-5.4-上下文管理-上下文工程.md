@@ -82,7 +82,7 @@ create_deep_agent(...)
 
 ## 三、Input Context：启动时提供什么信息？
 
-### 3.1 完整 System Prompt 组成部分
+- 完整 System Prompt 组成部分
 
 ```bash
 Complete System Prompt

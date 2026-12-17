@@ -2,6 +2,12 @@
 
 <img src="./img/deepAgents-5.1-skills-概念层级图，不是严格的代码调用顺序图.png" width="800" alt='deepAgents-5.1-skills-概念层级图，不是严格的代码调用顺序图'/>
 
+- 技能:封装**任务流程**，可包含指令、示例、参考资料、脚本和资产。
+- `SkillsMiddleware` 负责发现与加载，
+- Backend 提供目录与文件访问，
+- 模型按任务匹配技能，
+- Runtime 执行实际工具调用。
+
 ## 一、Skill 与相关组件的区别
 
 | 概念        | 核心职责                                   | 直白理解                         |
@@ -108,34 +114,34 @@ description: >
 渐进式披露、SkillsMiddleware、skills、sources、pinned_skills。
 
 - 一个常见的加载思路是：
-  1. 发现技能： 扫描技能来源，读取 SKILL.md 的 frontmatter，获取 name 和 description。
+  1. 发现技能： 扫描技能来源，解析 SKILL.md 的 frontmatter, 获取 name 和 description。
   2. 匹配任务： 将可用技能名称与描述提供给模型，由 Agent 判断当前任务是否适用。
   3. 读取正文： 适用时，Agent 通过 read_file 等文件工具读取完整 SKILL.md。
   4. 按需读取资源： 再根据正文中的指引读取 references/、scripts/、assets/ 等文件。
 
-```bash
-Agent 开始运行
-    ↓
-SkillsMiddleware 检查技能元数据状态
-    ↓
-通过 Backend 扫描 sources
-    ↓
-读取各技能 SKILL.md 的元数据
-    ↓
-向模型提供技能名称与描述
-    ↓
-任务是否适用某个 Skill？
-    ├── 不适用 → 按普通任务继续执行
-    └── 适用
-          ↓
-       Agent 读取完整 SKILL.md
-          ↓
-       模型按技能指引规划操作
-          ↓
-       调用工具或读取辅助文件
-          ↓
-       Runtime 推进执行并生成结果
-```
+  ```bash
+  Agent 开始运行
+      ↓
+  SkillsMiddleware 检查技能元数据状态
+      ↓
+  通过 Backend 扫描 sources
+      ↓
+  读取各技能 SKILL.md 的元数据
+      ↓
+  向模型提供技能名称与描述
+      ↓
+  任务是否适用某个 Skill？
+      ├── 不适用 → 按普通任务继续执行
+      └── 适用
+            ↓
+         Agent 读取完整 SKILL.md
+            ↓
+         模型按技能指引规划操作
+            ↓
+         调用工具或读取辅助文件
+            ↓
+         Runtime 推进执行并生成结果
+  ```
 
 - SkillsMiddleware 负责: 「发现 + 指令加载」，后续由Agent执行循环推进。
 
@@ -158,9 +164,9 @@ SkillsMiddleware 检查技能元数据状态
   )
   ```
 
-  概念示例：通过 Agent 配置技能来源，并由相应版本自动接入 SkillsMiddleware。请根据已安装版本确认参数和路径规则。
+  概念示例：通过 Agent 配置技能来源，并由相应版本自动接入 SkillsMiddleware。⚠️请根据已安装版本确认参数和路径规则。
 
-- 方式 B：直接配置 SkillsMiddleware
+- 方式 B：需要动态工具或专门的来源控制时，可显式配置 SkillsMiddleware
 
   ```python
   from deepagents import create_deep_agent
@@ -187,7 +193,7 @@ SkillsMiddleware 检查技能元数据状态
 1. 这两种方式的核心区别是：由谁负责配置技能加载机制，而不是 Skill 存在哪里。
 2. 不要同时配置 skills= 和自定义 SkillsMiddleware，除非已确认当前版本允许且确实需要这样组合。
 
-### 3.3 root_dir 与 sources 不是同一种路径
+#### 3.2.1 root_dir 与 sources 不是同一种路径
 
 - root_dir: 实际文件系统的根目录 (确定根目录: 告诉文件系统 Backend，实际从哪里开始访问)。
 - sources: 根目录后的 技能路径: 告诉 SkillsMiddleware 去哪个路径找 Skill。
@@ -195,7 +201,7 @@ SkillsMiddleware 检查技能元数据状态
 - root_dir、sources 分开写: 把存储位置 和 技能发现规则解耦;
   - 只要各 Backend 都能提供对应的 /skills/ 路径，技能发现逻辑就有机会保持不变，而不用把每一种物理存储地址都写进 sources
 
-### 3.4 pinned_skills：预先加载指定技能
+### 3.4 pinned_skills: 预先加载指定技能
 
 Pin 的思路是：在模型调用前，读取指定 Skill 的完整正文，并把它加入当前对话上下文。
 
@@ -355,6 +361,8 @@ Skill 负责告诉 Agent 如何完成任务；工具负责执行具体操作。�
 ### 5.4 多个 Skill 来源与覆盖顺序
 
 当配置多个 Skill 来源时，来源之间可能存在同名技能。本文资料记录的规则是“后面的来源覆盖前面的来源”。实际覆盖行为和顺序应通过当前版本文档或源码确认，不要只凭配置列表猜测。
+
+**排查顺序。** 来源路径 → `SKILL.md` 和 frontmatter → 同名来源覆盖 → 线程缓存 → 模型是否读过正文或已 pin → 对应工具是否注册 → 脚本和依赖是否出现在执行环境。
 
 ### 5.5 子 Agent 不一定继承主 Agent 的所有技能
 
