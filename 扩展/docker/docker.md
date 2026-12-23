@@ -144,25 +144,25 @@ docker run -d --name my-redis -p 6379:6379 --restart=always redis:latest
   2. 查看完整参数列表：直接运行 docker run --help 可以看到所有可用选项
 
 - 常用
-  -d: 后台运行
-  -p: 端口映射
-  -it: 交互式运行
-  -v: 挂载卷
-  -e: 设置环境变量
-  --name: 容器名称
-  --restart: 容器启动失败时重启
-  --network: 容器网络
-  --rm: 容器退出时自动删除容器
-  --detach: 后台运行
-  --publish: 端口映射
-  --mount: 挂载卷
-  --volume: 挂载卷
-  --env: 设置环境变量
-  --entrypoint: 容器启动时执行的命令
-  --detach-keys: 容器退出时自动删除容器
-  --interactive: 交互式运行
-  --tty: 交互式运行
-  --env-file: 读取环境变量
+  1. -d: 后台运行
+  2. -p: 端口映射
+  3. -it: 交互式运行
+  4. -v: 挂载卷
+  5. -e: 设置环境变量
+  6. --name: 容器名称
+  7. --restart: 容器启动失败时重启
+  8. --network: 容器网络
+  9. --rm: 容器退出时自动删除容器
+  10. --detach: 后台运行
+  11. --publish: 端口映射
+  12. --mount: 挂载卷
+  13. --volume: 挂载卷
+  14. --env: 设置环境变量
+  15. --entrypoint: 容器启动时执行的命令
+  16. --detach-keys: 容器退出时自动删除容器
+  17. --interactive: 交互式运行
+  18. --tty: 交互式运行
+  19. --env-file: 读取环境变量
 
 - 🚀 基础运行控制
 

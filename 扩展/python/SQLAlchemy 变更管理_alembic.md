@@ -241,6 +241,8 @@ Alembic 本身只会操作 env.py 配置所指向的数据库；
 
 数据库里的 Foreign Key、Unique、Check、Index、Primary Key 等约束，最好不要让数据库随机命名，而应该由 SQLAlchemy 统一按照规则自动命名。
 
+PostgreSQL 会自动生成约束名（如 user_order_user_account_id_fkey），导致 Alembic 按名 drop_constraint 的脚本不可移植。应在 MetaData 上配置 naming_convention，让所有约束名可预期，Alembic 的 Operations 与 autogenerate 会自动遵循。
+
 ```python
 # ===== models/base.py： =======================================================================
 from sqlalchemy import MetaData
@@ -433,3 +435,53 @@ branch point: 分叉的位置。
 head: 每条 migration 路径最末端的 revision。
 merge point: 把多个 head 再汇合。
 升级所有 heads: `alembic upgrade heads`, 和`alembic upgrade head`有区别。
+
+## 工作流
+
+```bash
+# == 一、安装 alembic ============================
+# ==== 1.1 Alembic 安装时会自动拉取 SQLAlchemy 作为依赖，所以不需要单独再装 sqlalchemy ====
+## sqlalchemy作为间接依赖不会出现在pyproject.toml中
+uv add alembic
+# ==== 1.2 本地验证 =====
+uv run alembic --version
+
+# ==== 1.3 激活、初始化 （会生成 alembic/ 目录和 alembic.ini）====
+uv run alembic init alembic
+
+# == 二、配置 ==========================================================
+# ==== 2.1 修改 alembic.ini 里的数据库地址 ====
+sqlalchemy.url = xxx
+# ==== 2.2 在 alembic/env.py 里导入模型 ====
+## 找到 target_metadata = None 那一行，改成：
+from app.db.base_class import Base # ❗自己写的项目结构
+from app import models            # ❗自己写的项目结构（确保模型被 import）
+target_metadata = Base.metadata
+# == 三、修改模型代码 ===================================
+# == 四、 生成迁移 ======================================
+uv run alembic revision --autogenerate -m "add phone to user"
+# == 五、 检查生成的文件，确认 upgrade() 里是 ===========================
+#    op.add_column('user', sa.Column('phone', sa.String(), nullable=True))
+# == 六、执行 ================================
+uv run alembic upgrade head
+# == 七、确认 ==========================================
+uv run alembic current
+
+
+# ==八、安装【数据库】连接器 =====================================
+uv add "psycopg[binary]" # postgres的，各个数据库不一样
+```
+
+- 流程
+
+```text
+你的代码 / alembic 命令
+        ↓
+     alembic          ← 只管生成 diff、管理 versions/ 目录、记录版本号
+        ↓
+    SQLAlchemy        ← ORM + 连接池 + SQL 生成，但不懂网络协议
+        ↓
+    psycopg           ← 真正用 PostgreSQL 网络协议连数据库（这一步必须有）
+        ↓
+    PostgreSQL 服务器
+```
