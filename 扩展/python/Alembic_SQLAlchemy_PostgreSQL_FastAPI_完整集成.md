@@ -2,24 +2,24 @@
 
 这四个组件构成一套非常典型的 Python 后端数据库开发体系。
 
-建议不要把它们理解成四个独立工具，而是理解成一条完整的数据访问链：
+建议不要把它们理解成四个独立工具，而是理解成一条完整的数据访问链:
 
 **FastAPI 负责接收请求，SQLAlchemy 负责数据库访问，PostgreSQL 负责数据存储，Alembic 负责数据库结构版本管理。**
 
-下面以一个实际项目为例，使用：
+下面以一个实际项目为例，使用:
 
 - Python 3.11+
-- uv：项目与依赖管理
-- FastAPI：Web API 框架
-- SQLAlchemy 2.0：ORM 和数据库访问
-- PostgreSQL：关系型数据库
-- Alembic：数据库迁移
-- asyncpg：PostgreSQL 异步驱动
-- Pydantic：请求与响应数据校验
+- uv: 项目与依赖管理
+- FastAPI: Web API 框架
+- SQLAlchemy 2.0: ORM 和数据库访问
+- PostgreSQL: 关系型数据库
+- Alembic: 数据库迁移
+- asyncpg: PostgreSQL 异步驱动
+- Pydantic: 请求与响应数据校验
 
 采用全异步架构，适合作为后续 AI 应用后端的基础。
 
-> 本文重点：理解组件职责与调用关系，搭建异步数据库项目，完成模型定义、自动迁移、事务管理、API
+> 本文重点: 理解组件职责与调用关系，搭建异步数据库项目，完成模型定义、自动迁移、事务管理、API
 > CRUD，并明确开发、测试和生产部署中的边界。
 
 ---
@@ -95,7 +95,7 @@ PostgreSQL Schema
 alembic_version
 ```
 
-**关键区别：**
+**关键区别: **
 
 1. SQLAlchemy Model 是 Python 层的数据库结构描述；
    - 描述"代码期望的结构"；
@@ -115,7 +115,7 @@ alembic_version
 ## 二、整体项目架构
 
 推荐采用 `src` 布局，并将数据库基础设施、模型、Repository、Service、API
-分层：
+分层:
 
 ```bash
 fastapi-project/
@@ -172,7 +172,7 @@ fastapi-project/
 
 ---
 
-## 三、第一步：创建项目与安装依赖
+## 三、第一步: 创建项目与安装依赖
 
 ### 3.1 初始化
 
@@ -183,15 +183,15 @@ cd fastapi-project
 uv init --bare # 极简初始化
 uv python pin 3.12
 
-# 安装依赖：
+# 安装依赖:
 uv add fastapi "uvicorn[standard]"
 uv add sqlalchemy alembic asyncpg
 uv add pydantic-settings
 
-# 开发依赖：
+# 开发依赖:
 uv add --dev pytest pytest-asyncio httpx
 
-# 查看依赖：
+# 查看依赖:
 uv tree
 ```
 
@@ -208,7 +208,7 @@ uv tree
 
 ### 3.2 配置 `pyproject.toml`
 
-`src` 布局建议配置构建系统和包发现，使项目可以通过可编辑安装正常导入：
+`src` 布局建议配置构建系统和包发现，使项目可以通过可编辑安装正常导入:
 
 ```toml
 [project]
@@ -240,7 +240,7 @@ build-backend = "hatchling.build"
 packages = ["src/app"]
 ```
 
-- 安装当前项目：
+- 安装当前项目:
 
 ```bash
 uv sync
@@ -256,7 +256,7 @@ uv sync
 
 下面是本地开发环境示例。生产环境应使用独立密钥、持久化存储、备份和访问控制。
 
-项目根目录创建 compose.yaml：
+项目根目录创建 compose.yaml:
 
 ```yaml
 services:
@@ -282,48 +282,48 @@ volumes:
   postgres_data:
 ```
 
-- 启动：
+- 启动:
 
   ```bash
   docker compose up -d db # 启动
-  docker compose ps # 查看状态：
+  docker compose ps # 查看状态:
   docker compose logs -f db #
   ```
 
 ### 4.2 环境变量
 
-- `.env`：
+- `.env`:
 
   ```dotenv
   DATABASE_URL=postgresql+asyncpg://app:change_me@localhost:5432/app_db
   ```
 
-- `.env.example`：
+- `.env.example`:
 
   ```dotenv
   DATABASE_URL=postgresql+asyncpg://app:change_me@localhost:5432/app_db
   ```
 
-  这里使用的是 SQLAlchemy 的异步数据库 URL：`postgresql+asyncpg://`
+  这里使用的是 SQLAlchemy 的异步数据库 URL: `postgresql+asyncpg://`
 
-* 含义：
-  - postgresql：数据库类型。
-  - asyncpg：使用的数据库驱动。
-  - app：数据库用户名。
-  - change_me：数据库用户对应的密码。
-  - localhost:5432：数据库地址。
-  - app_db：数据库名称。
+* 含义:
+  - postgresql: 数据库类型。
+  - asyncpg: 使用的数据库驱动。
+  - app: 数据库用户名。
+  - change_me: 数据库用户对应的密码。
+  - localhost:5432: 数据库地址。
+  - app_db: 数据库名称。
 
-* 注意：
+* 注意:
   - FastAPI 在宿主机运行时，通常连接 `localhost:5432`。
   - FastAPI 如果也运行在 Compose 网络内，连接地址应使用`db:5432`，而不是 `localhost:5432`。
   - `.env` 不应提交到 Git；真实密码应通过部署平台的 Secret 或 环境变量注入。
 
 ---
 
-## 五、 第二步：配置管理 Config
+## 五、 第二步: 配置管理 Config
 
-文件：`src/app/core/config.py`：
+文件: `src/app/core/config.py`:
 
 ```python
 from functools import lru_cache
@@ -349,12 +349,23 @@ def get_settings() -> Settings:
 settings = get_settings()
 ```
 
-- 这里涉及三个知识点：
-  1. BaseSettings：从环境变量或 .env 加载配置。
-  2. SettingsConfigDict：定义配置加载规则。
-  3. lru_cache：避免反复创建 Settings 实例。
+- 这里涉及三个知识点:
+  1. BaseSettings: 从环境变量或 .env 加载配置。
+  2. SettingsConfigDict: 定义配置加载规则。
+  3. lru_cache: 避免反复创建 Settings 实例。
 
-- 后续可以继续扩展：
+- 为什么能避免反复创建
+  1. 用 `rom config import settings` 不同文件导入
+     - ❗同一个 Python 进程里，一个模块只会被完整执行一次，之后无论多少个文件 import 它，都是直接拿缓存
+     - 在模块加载时就已经执行了一次，并且把返回的实例赋值给了全局变量 settings。所以，只要其他文件都这样导入, 就不会反复创建实例；
+     - 这种情况下，加不加 @lru_cache 效果确实差不多。
+
+  2. 在实际的 FastAPI 项目中，我们通常不会（也不推荐）到处去 `from config import settings`，而是会配合 FastAPI 的依赖注入系统 (Depends) 来使用。
+     - 依赖注入的标准写法是把**函数名**传给 Depends，
+     - Depends(get_settings) 的意思是: 每次有请求打到这个接口时，FastAPI 都会去调用一次 get_settings() 函数。
+     - 这种情况下，加 @lru_cache，初次请求“创建实例并存入缓存”。后面请求直接返回实例，不执行函数体，不读磁盘，不建新对象。
+
+- 后续可以继续扩展:
 
   ```pythion
   class Settings(BaseSettings):
@@ -363,17 +374,17 @@ settings = get_settings()
       debug: bool = False
   ```
 
-  生产环境不要将真实密码提交到 Git。
+生产环境不要将真实密码提交到 Git。
 
 - 这里使用 `pydantic-settings` 读取环境变量。环境变量通常优先于 `.env`文件中的同名值。
 
 ---
 
-## 六、 第三步：SQLAlchemy 数据库基础设施
+## 六、 第三步: SQLAlchemy 数据库基础设施
 
 这是整个集成的核心。
 
-需要理解四个对象：
+需要理解四个对象:
 
 | 对象            | 作用                     |
 | --------------- | ------------------------ |
@@ -384,7 +395,7 @@ settings = get_settings()
 
 ### 6.1 声明 Base 与命名约定
 
-文件：`src/app/database/base.py`：
+文件: `src/app/database/base.py`:
 
 ```python
 from sqlalchemy import MetaData
@@ -408,7 +419,7 @@ class Base(DeclarativeBase):
 
 - 为什么要定义 Base？
 
-  因为所有 SQLAlchemy ORM 模型都需要继承它：
+  因为所有 SQLAlchemy ORM 模型都需要继承它:
 
   ```python
     class User(Base):
@@ -417,11 +428,11 @@ class Base(DeclarativeBase):
 
   Base 的 metadata 会收集所有 ORM 模型对应的表结构信息。
 
-  例如：`Base.metadata.tables`可以获取已注册的表结构。这也是 Alembic 自动生成迁移时需要使用的数据。
+  例如: `Base.metadata.tables`可以获取已注册的表结构。这也是 Alembic 自动生成迁移时需要使用的数据。
 
 ### 6.2 创建 AsyncEngine 与 Session 工厂
 
-- 概念关系：
+- 概念关系:
 
   ```text
   AsyncEngine
@@ -441,14 +452,12 @@ class Base(DeclarativeBase):
       +-- rollback()
   ```
 
-  - `AsyncEngine` 通常是每个应用进程一个。
+  - `AsyncEngine` 通常是每个应用进程共享一个。
   - `AsyncSessionFactory` 是创建 Session 的工厂。
-  - `AsyncSession`
-    是一次业务操作/请求使用的工作单元，不应在多个并发请求之间共享。
-  - `expire_on_commit=False` 可避免提交后访问已过期 ORM
-    属性时触发隐式加载；它不意味着数据永远是最新的。
+  - `AsyncSession` 是一次业务操作/请求使用的工作单元，不应在多个并发请求之间共享。
+  - `expire_on_commit=False` 可避免提交后访问已过期 ORM 属性时触发隐式加载；它不意味着数据永远是最新的。
 
-- 文件：`src/app/database/session.py`：
+- 文件: `src/app/database/session.py`:
 
   ```python
   from sqlalchemy.ext.asyncio import (
@@ -473,21 +482,21 @@ class Base(DeclarativeBase):
   )
   ```
 
-1. AsyncEngine `engine = create_async_engine(...)`
+1. AsyncEngine: `engine = create_async_engine(...)`
 
-   负责：
+   负责:
    - 管理数据库连接池。
    - 创建数据库连接。
    - 管理底层数据库方言和驱动。
    - 提供异步数据库访问能力。
 
-2. AsyncSessionFactory `AsyncSessionFactory = async_sessionmaker(...)`
+2. AsyncSessionFactory: `AsyncSessionFactory = async_sessionmaker(...)`
 
    负责创建 AsyncSession。
 
-3. AsyncSession `async with AsyncSessionFactory() as session:`
+3. AsyncSession: `async with AsyncSessionFactory() as session:`
 
-   负责：
+   负责:
    - 执行 SQL。
    - ORM 对象管理。
    - 事务管理。
@@ -499,7 +508,7 @@ class Base(DeclarativeBase):
 
 ### 6.3 FastAPI Session 依赖
 
-文件：`src/app/database/dependencies.py`：
+文件: `src/app/database/dependencies.py`:
 
 ```python
 from collections.abc import AsyncGenerator
@@ -514,9 +523,9 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         yield session
 ```
 
-这个函数使用 FastAPI 的依赖注入机制。后续路由可以这样使用：`db: AsyncSession = Depends(get_db)`
+这个函数使用 FastAPI 的依赖注入机制。后续路由可以这样使用: `db: AsyncSession = Depends(get_db)`
 
-- 执行流程：
+- 执行流程:
 
 ```text
 HTTP Request
@@ -534,23 +543,23 @@ FastAPI Depends(get_db)
 执行数据库操作
      │
      ▼
-请求结束
+  请求结束
      │
      ▼
 关闭 AsyncSession
 ```
 
-注意：这里仅负责 Session 的创建与关闭，不自动提交业务事务。事务提交由 Service 层负责。
+注意: 这里仅负责 Session 的创建与关闭，不自动提交业务事务。事务提交由 Service 层负责。
 
 事务应该由明确的业务边界管理，避免某个查询依赖或异常处理逻辑意外提交数据。
 
 ---
 
-## 七、 第四步：定义 ORM 模型（ORM 模型）
+## 七、 第四步: 定义 ORM 模型（ORM 模型）
 
 创建用户模型。
 
-- 文件：`src/app/models/user.py`：
+- 文件: `src/app/models/user.py`:
 
   ```python
   from datetime import datetime
@@ -585,7 +594,7 @@ FastAPI Depends(get_db)
       )
   ```
 
-- 文件：`src/app/models/__init__.py`：
+- 文件: `src/app/models/__init__.py`:
 
   ```python
   from app.models.user import User
@@ -594,10 +603,12 @@ FastAPI Depends(get_db)
   ```
 
 - 为什么要在 `models/__init__.py` 导入 `User`模型？
-  因为 SQLAlchemy 的 Base 不会自动扫描项目目录中的所有模型。Alembic Autogenerate 读取的是`Base.metadata`。
-  只有模型模块被导入、模型类完成注册，表结构(模型对应的 Table) 才会注册到：`Base.metadata` 中。
 
-例：
+  因为 SQLAlchemy 的 Base 不会自动扫描项目目录中的所有模型。Alembic Autogenerate 读取的是`Base.metadata`。
+
+  只有模型模块被导入、模型类完成注册，表结构(模型对应的 Table) 才会注册到: `Base.metadata` 中。
+
+例:
 
 ```python
 from app.database.base import Base
@@ -606,13 +617,13 @@ from app.models import User
 print(Base.metadata.tables.keys())
 ```
 
-结果：`dict_keys(['users'])` 这对 Alembic 非常重要。
+结果: `dict_keys(['users'])` 这对 Alembic 非常重要。
 
 ---
 
-## 八、第五步：Alembic 初始化与配置
+## 八、第五步: Alembic 初始化与配置
 
-- 到这里已经有了：
+- 到这里已经有了:
   - PostgreSQL 数据库。
   - SQLAlchemy Base。
   - SQLAlchemy Engine。
@@ -624,7 +635,7 @@ print(Base.metadata.tables.keys())
 
 `uv run alembic init --template async alembic`; 会生成 `alembic/` 目录和 `alembic.ini`。
 
-1. alembic/目录：
+1. alembic/目录:
 
    ```text
      alembic/
@@ -634,7 +645,7 @@ print(Base.metadata.tables.keys())
      └── versions/
    ```
 
-2. 配置 `alembic.ini`：
+2. 配置 `alembic.ini`:
 
    ```ini
    [alembic]
@@ -651,7 +662,7 @@ print(Base.metadata.tables.keys())
 
 ❗这是整个 Alembic 集成最重要的一步。
 
-下面是使用异步 SQLAlchemy Engine 的常见配置：
+下面是使用异步 SQLAlchemy Engine 的常见配置:
 
 ```python
 import asyncio
@@ -672,7 +683,7 @@ target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    """离线模式：生成 SQL，不直接连接数据库。"""
+    """离线模式: 生成 SQL，不直接连接数据库。"""
     context.configure(
         url=settings.database_url,
         target_metadata=target_metadata,
@@ -699,7 +710,7 @@ def do_run_migrations(connection) -> None:
 
 
 async def run_migrations_online() -> None:
-     """在线模式：异步连接数据库。"""
+     """在线模式: 异步连接数据库。"""
 
     connectable = async_engine_from_config(
         {
@@ -726,23 +737,26 @@ else:
     asyncio.run(run_migrations_online())
 ```
 
-- 重点解释：
-  1. `target_metadata = Base.metadata`：告诉 Alembic当前代码中的目标结构。
-     - 告诉 Alembic：当前 SQLAlchemy 模型所描述的 数据库结构 在哪里。这是自动生成迁移的基础。
+- 重点解释:
+  1. `target_metadata = Base.metadata`: 告诉 Alembic当前代码中的目标结构。
+     - 告诉 Alembic: 当前 SQLAlchemy 模型所描述的 数据库结构 在哪里。这是自动生成迁移的基础。
 
-  2. `from app.models import User`：确保模型模块已导入并注册到 metadata。
-  3. `compare_type=True`：让 Autogenerate 尝试检测列类型变化。
+  2. `from app.models import User`: 确保模型模块已导入并注册到 metadata。
+     - 只有当模型类被 Python 解释器实际"加载"过，它继承 Base 的时候，才会把自己注册进 Base.metadata 里。
+     - 这行的作用就是触发这个注册过程
+
+  3. `compare_type=True`: 让 Autogenerate 尝试检测列类型变化。
      - 允许自动检测字段类型变化。
-     - 例：`username: Mapped[str] = mapped_column(String(50))`修改为：`username: Mapped[str] = mapped_column(String(100))`; Autogenerate 可以检测到这个变化并生成候选迁移。
+     - 例: `username: Mapped[str] = mapped_column(String(50))`修改为: `username: Mapped[str] = mapped_column(String(100))`; Autogenerate 可以检测到这个变化并生成候选迁移。
 
-  4. `async_engine_from_config()`：从配置创建异步 Engine。
-  5. `connection.run_sync()`：在异步连接上下文中执行 Alembic所需的同步迁移回调。
+  4. `async_engine_from_config()`: 从配置创建异步 Engine。
+  5. `connection.run_sync()`: 在异步连接上下文中执行 Alembic所需的同步迁移回调。
      - 这是一个重要的异步适配机制。
      - SQLAlchemy 的异步 Engine 提供异步连接，但 Alembic 的迁移执行 API 仍然以同步形式运行。
      - run_sync() 允许在异步连接环境中执行同步迁移逻辑。
-     - 因此：**异步数据库驱动不意味着 Alembic 的迁移脚本需要全部写成 async def**。迁移文件中的 upgrade() 和 downgrade() 仍然通常是同步函数。
+     - 因此: **异步数据库驱动不意味着 Alembic 的迁移脚本需要全部写成 async def**。迁移文件中的 upgrade() 和 downgrade() 仍然通常是同步函数。
 
-  6. `asyncio.run()`：Alembic CLI 作为独立命令运行时创建事件循环。
+  6. `asyncio.run()`: Alembic CLI 作为独立命令运行时创建事件循环。
 
 Alembic 迁移文件中的 `upgrade()` 和 `downgrade()`通常仍然是同步函数。不要把它们误写成普通业务代码里的 `async def`。
 
@@ -756,7 +770,7 @@ Alembic 迁移文件中的 `upgrade()` 和 `downgrade()`通常仍然是同步函
 
 `uv run alembic revision --autogenerate -m "create users"`
 
-- Alembic 大致执行以下过程：
+- Alembic 大致执行以下过程:
 
   ```text
   Base.metadata（Python 模型描述的表结构）
@@ -769,7 +783,7 @@ Alembic 迁移文件中的 `upgrade()` 和 `downgrade()`通常仍然是同步函
   生成候选 Migration Script（生成结构变化的候选操作）
   ```
 
-- 示例迁移文件大致如下：
+- 示例迁移文件大致如下:
 
 ```python
 """create users
@@ -816,7 +830,7 @@ def downgrade() -> None:
 
 ### 9.2 人工审查迁移脚本
 
-Autogenerate 不是"自动保证正确"。提交前检查：
+Autogenerate 不是"自动保证正确"。提交前检查:
 
 - 是否误删了表、列、索引或约束？
 - 列类型、长度、nullable 是否正确？
@@ -826,7 +840,7 @@ Autogenerate 不是"自动保证正确"。提交前检查：
 - 是否存在锁表或长时间重写表的风险？
 - downgrade 是否符合团队的回滚策略？
 
-特别注意：列重命名可能被识别为"删除旧列 + 新增新列"，这可能导致数据丢失。重命名应人工修改为合适的`op.alter_column()`。
+特别注意: 列重命名可能被识别为"删除旧列 + 新增新列"，这可能导致数据丢失。重命名应人工修改为合适的`op.alter_column()`。
 
 ### 9.3 执行迁移
 
@@ -834,7 +848,7 @@ Autogenerate 不是"自动保证正确"。提交前检查：
 uv run alembic upgrade head
 ```
 
-- 执行成功后，PostgreSQL 中会出现：
+- 执行成功后，PostgreSQL 中会出现:
 
   ```bash
   app_db
@@ -846,7 +860,7 @@ uv run alembic upgrade head
 
   它不是业务数据版本，也不是 SQLAlchemy模型快照，而是迁移历史中的位置标记。
 
-- 常用命令：
+- 常用命令:
 
   ```bash
   # 查看当前数据库 revision
@@ -871,15 +885,15 @@ uv run alembic upgrade head
   uv run alembic upgrade head --sql
   ```
 
-  `--sql` 是离线模式：生成 SQL 脚本，供审查或交给 DBA执行。它不等于已经修改了数据库。
+  `--sql` 是离线模式: 生成 SQL 脚本，供审查或交给 DBA执行。它不等于已经修改了数据库。
 
 ---
 
-## 十、第六步：Pydantic Schema
+## 十、第六步: Pydantic Schema
 
 SQLAlchemy Model 和 Pydantic Schema 要分开。
 
-文件：`src/app/schemas/user.py`：
+文件: `src/app/schemas/user.py`:
 
 ```python
 from datetime import datetime
@@ -898,22 +912,24 @@ class UserRead(BaseModel):
     email: EmailStr
     created_at: datetime
 
+    # 默认读到的是: ORM对象，不能转为字典；
+    # 配置后，直接访问它的属性（obj.id、obj.username...）来取值。 相当于Pydantic帮我们 转换为 字典
     model_config = ConfigDict(from_attributes=True)
 ```
 
-如果使用 `EmailStr`，需要安装 Pydantic 对应的 email 校验依赖：`uv add email-validator`；
+如果使用 `EmailStr`，需要安装 Pydantic 对应的 email 校验依赖: `uv add email-validator`；
 
-- Schema 和 ORM Model 不应混为一谈：
+- Schema 和 ORM Model 不应混为一谈:
   - ORM Model 面向数据库映射。
   - Pydantic Schema 面向 API 输入输出。
   - 两者字段可以不同，生命周期和演进节奏也可以不同。
 
 ---
 
-## 十一、 第七步：Repository：封装数据访问
+## 十一、 第七步: Repository: 封装数据访问
 
 这里开始进入真正的后端分层开发。
-文件：`src/app/repositories/user.py`：
+文件: `src/app/repositories/user.py`:
 
 ```python
 from sqlalchemy import select
@@ -949,7 +965,7 @@ class UserRepository:
         return list(result.scalars().all())
 ```
 
-- 这里重点理解：
+- 这里重点理解:
   - `db.add(user)`: 将 ORM 对象加入 Session 管理。
   - `await db.flush()`: 将当前待执行操作发送到数据库，但不提交事务。
   - `await db.refresh(user)`: 重新从数据库加载对象数据。
@@ -958,18 +974,18 @@ class UserRepository:
 
   因为 Repository 不应该擅自决定业务事务的边界。
 
-- 这里使用 `flush()` 而不是 `commit()`：
-  - `flush()` 将当前 Session 中的变更发送到数据库事务，但不提交事务。
-  - `commit()` 提交事务，使事务中的变更持久化。
+- 这里使用 `flush()` 而不是 `commit()`:
+  - `flush()` 将当前 Session 中的变更发送到数据库事务，但不提交事务【此时 其他人不可见，可撤回】。
+  - `commit()` 提交事务，使事务中的变更持久化【此时 所有人都可见，不可撤回】。
   - Repository 不擅自提交，事务控制权留给上层业务用例。
 
 `refresh()` 用于重新从数据库加载对象属性。对于支持 `RETURNING`的数据库和驱动，部分服务端生成值可能已经返回；是否需要显式 refresh 可根据模型和驱动行为决定。
 
 ---
 
-## 十二、 Service：管理业务事务
+## 十二、 Service: 管理业务事务
 
-文件：`src/app/services/user.py`：
+文件: `src/app/services/user.py`:
 
 ```python
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -991,20 +1007,19 @@ class UserService:
         return await UserRepository.list_users(db)
 ```
 
-- 这里最重要的是：`async with db.begin():`
-  - 它管理一个数据库事务：
-    - 正常退出：自动提交。
-    - 发生异常：自动回滚。
+- 这里最重要的是: `async with db.begin():` 它管理一个数据库事务:
+  - 正常退出: 自动提交【commit()】。
+  - 发生异常: 自动回滚【rollback()】。
 
   因此，Repository 负责具体数据库操作，Service 负责业务流程和事务边界。这是一种很适合中大型项目的职责划分。
 
-- 事务过程：
+- 事务过程:
 
   ```text
   async with db.begin()
           |
           v
-  开始事务
+       开始事务
           |
           v
   Repository 执行 SQL / flush
@@ -1014,13 +1029,13 @@ class UserService:
           +---- 异常退出 ----> ROLLBACK
   ```
 
-  **非常重要：一个业务操作应有清晰、唯一的事务所有者。**
+  **非常重要: 一个业务操作应有清晰、唯一的事务所有者。**
 
-  `AsyncSession` 在执行 SQL或查询时可能自动开启事务（autobegin）。
-  如果在进入 `db.begin()`之前已经用同一个 Session 执行了查询，再调用 `db.begin()`
-  可能出现：`InvalidRequestError: A transaction is already begun on this Session.`
+  ❗在 SQLAlchemy 2.0 中，`AsyncSession` 默认开启了 **autobegin（自动开启事务）** 机制。  
+  这意味着，只要你执行了任何数据库语句（哪怕是简单的 `SELECT` 查询），Session 就会自动进入一个事务中。  
+  如果你在已经触发了 autobegin 的情况下，再显式调用 `db.begin()`，就会直接抛出 `InvalidRequestError: A transaction is already begun on this Session` 错误
 
-- 处理原则：
+- 处理原则:
   1. 明确事务由 Service、Unit of Work 或请求层中的哪一层负责。
   2. 不要在 Repository、Service、Dependency 三层重复`begin()`/`commit()`。
   3. 如果业务需要先读后写，应把读写都放在同一个事务边界内，或采用团队统一的事务管理模式。
@@ -1028,9 +1043,9 @@ class UserService:
 
 ---
 
-## 十三、 第八步：FastAPI Router
+## 十三、 第八步: FastAPI Router
 
-`src/app/api/routes/users.py`：
+`src/app/api/routes/users.py`:
 
 ```python
 from typing import Annotated
@@ -1077,13 +1092,13 @@ async def get_user(user_id: int, db: DbSession):
     return user
 ```
 
-- 注意：
-  - `IntegrityError`： 可能来自多种约束，不应在复杂业务中一律返回同一个错误信息；可检查数据库约束名并映射为明确错误。
+- 注意:
+  - `IntegrityError`: 可能来自多种约束，不应在复杂业务中一律返回同一个错误信息；可检查数据库约束名并映射为明确错误。
   - 发生数据库错误后，当前事务通常已经失败。这里异常从 `db.begin()` 退出时会回滚。
   - 对外响应不要泄露 SQL、连接串、数据库内部异常详情。
 
-- 这里体现了 FastAPI 的核心能力：`Depends(get_db)`
-  FastAPI 自动负责：
+- 这里体现了 FastAPI 的核心能力: `Depends(get_db)`
+  FastAPI 自动负责:
   1. 调用 get_db()。
   2. 创建 AsyncSession。
   3. 将 Session 注入路由。
@@ -1093,9 +1108,9 @@ async def get_user(user_id: int, db: DbSession):
 
 ---
 
-## 十四、 第九步：FastAPI 应用入口与生命周期
+## 十四、 第九步: FastAPI 应用入口与生命周期
 
-文件：`src/app/main.py`：
+文件: `src/app/main.py`:
 
 ```python
 from contextlib import asynccontextmanager
@@ -1128,13 +1143,13 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
 **不要默认在每个 FastAPI worker 启动时执行 `alembic upgrade head`。** 多worker、多实例可能同时执行迁移，也会让应用启动依赖 DDL权限。迁移应作为独立部署步骤执行。
 
 - 这里使用 FastAPI 的 Lifespan 管理应用生命周期。
-  1. 启动时：
+  1. 启动时:
      - 初始化应用生命周期。
      - 数据库 Engine 已经可以供依赖使用。
 
-  2. 关闭时：`await engine.dispose()`释放连接池资源。
+  2. 关闭时: `await engine.dispose()`释放连接池资源。
 
-  注意：这里没有在应用启动时自动执行 Alembic 迁移。数据库迁移应该由独立部署步骤负责。
+  注意: 这里没有在应用启动时自动执行 Alembic 迁移。数据库迁移应该由独立部署步骤负责。
 
 ---
 
@@ -1144,7 +1159,7 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
 
 ### 15.1 启动服务
 
-1. 启动数据库：`docker compose up -d db`
+1. 启动数据库: `docker compose up -d db`
 2. 执行数据库迁移
 
    ```bash
@@ -1162,8 +1177,8 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
    `uv run uvicorn app.main:app --reload`
 
    如果已经通过 `uv sync` 安装了当前项目，也可以根据项目的包配置使用正常模块导入方式运行。
-   1. 因为项目采用 src 布局，如果没有安装当前项目，可以指定：`uv run uvicorn app.main:app --app-dir src --reload`
-   2. 另一种方式是在 `pyproject.toml `配置项目构建后，通过：`uv sync`安装当前项目，再正常导入 app 包。
+   1. 因为项目采用 src 布局，如果没有安装当前项目，可以指定: `uv run uvicorn app.main:app --app-dir src --reload`
+   2. 另一种方式是在 `pyproject.toml `配置项目构建后，通过: `uv sync`安装当前项目，再正常导入 app 包。
 
    对于长期维护的项目，更推荐配置标准的构建系统并使用可编辑安装，而不是长期依赖 --app-dir。
 
@@ -1171,7 +1186,7 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
 
 ### 15.3 测试接口
 
-1. 创建用户：
+1. 创建用户:
 
    ```http
    POST /api/v1/users
@@ -1182,7 +1197,7 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
      "email": "zhangsan@example.com"
    }
 
-   # == 预期响应：==
+   # == 预期响应: ==
    {
      "id": 1,
      "username": "zhangsan",
@@ -1191,7 +1206,7 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
    }
    ```
 
-2. 查询用户：
+2. 查询用户:
 
    ```http
    GET /api/v1/users
@@ -1210,9 +1225,9 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
 
 ## 十六、 模型变更的标准工作流
 
-假设给 User 增加 `is_active` 字段：
+假设给 User 增加 `is_active` 字段:
 
-1. 第一步：修改 ORM 模型
+1. 第一步: 修改 ORM 模型
 
    ```python
    is_active: Mapped[bool] = mapped_column(
@@ -1222,40 +1237,40 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
    )
    ```
 
-2. 第二步：生成迁移
+2. 第二步: 生成迁移
 
    ```bash
    uv run alembic revision --autogenerate -m "add user is_active"
    ```
 
-3. 第三步：审查迁移文件
+3. 第三步: 审查迁移文件
 
-   重点确认：
+   重点确认:
    - 新列类型和默认值正确。
    - 对已有数据是否安全。
    - 是否会导致长时间锁表。
    - downgrade 是否符合预期。
 
-4. 第四步：在开发数据库执行
+4. 第四步: 在开发数据库执行
 
    ```bash
    uv run alembic upgrade head
    ```
 
-5. 第五步：测试应用
+5. 第五步: 测试应用
 
    验证 API、ORM 查询和数据库实际结构。
 
-6. 第六步：提交代码
+6. 第六步: 提交代码
 
-   通常需要同时提交：
+   通常需要同时提交:
    - ORM Model 变更。
    - Alembic revision 文件。
    - 相关业务代码和测试。
 
    不要只提交模型变更而遗漏迁移脚本。
 
-这样就完成了：**修改 Model → 生成 Migration → 检查 Migration → 更新 PostgreSQL**。这就是 SQLAlchemy 与 Alembic 最核心的协作方式。
+这样就完成了: **修改 Model → 生成 Migration → 检查 Migration → 更新 PostgreSQL**。这就是 SQLAlchemy 与 Alembic 最核心的协作方式。
 
 ---
 
@@ -1282,7 +1297,7 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
   Pydantic UserRead: 将 ORM 对象转换为 JSON 响应
   ```
 
-- Alembic 在另外一条独立链路中工作：
+- Alembic 在另外一条独立链路中工作:
 
   ```text
   SQLAlchemy Model
@@ -1306,7 +1321,7 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
   alembic_version
   ```
 
-- 两条链路最终共同维护一个数据库：
+- 两条链路最终共同维护一个数据库:
   - 一条负责业务数据的增删改查。
   - 一条负责数据库结构的升级和演进。
 
@@ -1314,7 +1329,7 @@ Engine 在进程生命周期内复用，应用关闭时释放连接池。
 
 ### 18.1 开发环境
 
-开发人员修改模型后：
+开发人员修改模型后:
 
 ```text
 修改 Model
@@ -1336,7 +1351,7 @@ alembic upgrade head
 
 ### 18.2 CI/CD
 
-推荐把迁移作为单独部署步骤：
+推荐把迁移作为单独部署步骤:
 
 ```text
 构建应用镜像
@@ -1358,17 +1373,17 @@ alembic upgrade head
 ```
 
 实际顺序应结合迁移是否向后兼容来决定。对于滚动部署，通常采用
-Expand/Contract：
+Expand/Contract:
 
-1.  **Expand**：先增加兼容的新列/表/索引，避免破坏旧版本应用。
+1.  **Expand**: 先增加兼容的新列/表/索引，避免破坏旧版本应用。
 2.  部署能兼容新旧结构的应用版本。
 3.  回填或迁移历史数据。
 4.  确认旧代码不再依赖旧结构。
-5.  **Contract**：最后删除旧列、旧表或旧约束。
+5.  **Contract**: 最后删除旧列、旧表或旧约束。
 
 ### 18.3 生产数据库权限
 
-建议至少区分：
+建议至少区分:
 
 账号 权限
 
@@ -1454,11 +1469,11 @@ SQLite 不完全等价于 PostgreSQL。涉及 PostgreSQL
 
 3. Autogenerate 不能代替人工审核
 
-4. 需要区分：数据库结构迁移 与 数据迁移
+4. 需要区分: 数据库结构迁移 与 数据迁移
 
 ### 21.1 Autogenerate 没有检测到模型
 
-检查：
+检查:
 
 1. `env.py` 是否设置 `target_metadata = Base.metadata`。
 2. 是否导入了所有模型模块。
@@ -1468,13 +1483,13 @@ SQLite 不完全等价于 PostgreSQL。涉及 PostgreSQL
 
 ### 21.2 `NoSuchModuleError` 或驱动错误
 
-检查 URL 是否包含正确驱动：`postgresql+asyncpg://...`
+检查 URL 是否包含正确驱动: `postgresql+asyncpg://...`
 
 并确认安装了 `asyncpg`。
 
 ### 21.3 `connection refused`
 
-检查：
+检查:
 
 ```bash
 docker compose ps
@@ -1489,7 +1504,7 @@ docker compose logs db
 
 ### 21.5 `Target database is not up to date`
 
-数据库 revision 落后于迁移脚本目录的head，先确认迁移分支和目标数据库，再决定是否执行：
+数据库 revision 落后于迁移脚本目录的head，先确认迁移分支和目标数据库，再决定是否执行:
 `uv run alembic upgrade head`
 
 不要在不了解迁移分支状态时随意 stamp。
@@ -1592,7 +1607,7 @@ Python 后端数据库技术学习路线
 FastAPI -> Service -> Repository
 ```
 
-- 记住下面六句话：
+- 记住下面六句话:
   1. **FastAPI 管 HTTP，不管数据库结构迁移。**
   2. **SQLAlchemy Model 描述结构，不会自动改动数据库。**
   3. **Alembic 负责把结构变更保存成可审查、可追踪的迁移历史。**
