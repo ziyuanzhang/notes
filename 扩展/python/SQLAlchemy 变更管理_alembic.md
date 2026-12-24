@@ -485,3 +485,27 @@ uv add "psycopg[binary]" # postgres的，各个数据库不一样
         ↓
     PostgreSQL 服务器
 ```
+
+## Alembic三种方案对比
+
+| 维度            | Autogenerate | Alembic + 手写 SQL | 纯 SQL 文件    |
+| --------------- | ------------ | ------------------ | -------------- |
+| SQL 控制权      | 部分         | 完全               | 完全           |
+| 自动生成        | 有           | 无                 | 无             |
+| 版本管理        | 有           | 有                 | 自己实现       |
+| 执行追踪        | 有           | 有                 | 自己实现       |
+| 复杂迁移        | 需要修改     | 很适合             | 很适合         |
+| PostgreSQL 特性 | 需要审核     | 很适合             | 很适合         |
+| 自主可控性      | 较高         | 很高               | 很高           |
+| 维护成本        | 中           | 中                 | 取决于自建机制 |
+
+1. 纯 ‘Autogenerate’
+   - 执行 `alembic revision --autogenerate -m "add nickname and phone"`，
+   - 生成完整 Migration
+
+2. Alembic + 手写 SQL
+   - 执行`alembic revision -m "add nickname and phone"`,
+   - 生成 Migration 模板
+   - 自己编写SQL
+
+🔥新建走 「纯 Autogenerate」，修改、删除走 「 Alembic + 手写 SQL 」

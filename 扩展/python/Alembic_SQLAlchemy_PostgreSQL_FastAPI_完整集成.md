@@ -38,7 +38,7 @@ PostgreSQL: 数据存储、SQL 执行、事务、索引、约束
 Alembic: 独立于 API 请求的数据结构迁移管理
 ```
 
-Alembic 通过 SQLAlchemy 的 MetaData 和数据库连接管理数据库结构，不处于普通 HTTP 请求的数据查询链路中。
+Alembic 通过「“SQLAlchemy 的 MetaData” 和 “数据库连接”」 管理数据库结构，不处于普通 HTTP 请求的数据查询链路中。
 
 ### 1.1 各组件职责
 
@@ -48,10 +48,6 @@ Alembic 通过 SQLAlchemy 的 MetaData 和数据库连接管理数据库结构�
 | SQLAlchemy | ORM、SQL、连接池、事务   | 不负责迁移历史     |
 | PostgreSQL | 数据存储、事务、SQL 执行 | 不管理 Python 模型 |
 | Alembic    | 版本迁移、升级、降级     | 不负责业务 CRUD    |
-
-- 有两个特别重要的区别：
-  1. SQLAlchemy Model 是 Python 层的数据库结构描述，不等于 PostgreSQL 中真实存在的表。
-  2. Alembic Migration 是数据库结构变更记录，不等于 SQLAlchemy Model。
 
 ### 1.2 运行时调用关系
 
@@ -101,12 +97,18 @@ alembic_version
 
 **关键区别：**
 
-- SQLAlchemy 模型描述"代码期望的结构"。
-- PostgreSQL 保存"当前真实结构和数据"。
-- Alembic Migration 描述"从一个结构版本变更到另一个结构版本"。
-- `alembic_version` 记录数据库已经应用到哪个 revision。
+1. SQLAlchemy Model 是 Python 层的数据库结构描述；
+   - 描述"代码期望的结构"；
+   - 不等于 PostgreSQL 中真实存在的表。
 
-修改模型文件，不会自动修改数据库；必须生成并审查迁移脚本，再执行迁移。
+2. PostgreSQL 保存"当前真实结构和数据"。
+3. Alembic Migration 是 数据库结构变更记录；
+   - 描述"从一个结构版本变更到另一个结构版本"。
+   - 不等于 SQLAlchemy Model。
+
+4. `alembic_version` 记录数据库已经应用到哪个 revision。
+
+❗修改模型文件，不会自动修改数据库；必须生成并审查迁移脚本，再执行迁移。
 
 ---
 
@@ -178,8 +180,8 @@ fastapi-project/
 mkdir fastapi-project
 cd fastapi-project
 
-uv init --bare
-uv python pin 3.11
+uv init --bare # 极简初始化
+uv python pin 3.12
 
 # 安装依赖：
 uv add fastapi "uvicorn[standard]"
@@ -190,12 +192,6 @@ uv add pydantic-settings
 uv add --dev pytest pytest-asyncio httpx
 
 # 查看依赖：
-uv tree
-```
-
-查看依赖：
-
-```bash
 uv tree
 ```
 
@@ -250,8 +246,7 @@ packages = ["src/app"]
 uv sync
 ```
 
-- 这里的 `[build-system]`
-  用于定义项目如何被构建/安装。它不代表生产部署必须发布到PyPI。普通应用也可以采用可编辑安装或在镜像构建阶段安装项目。
+- `[build-system]`: 用于定义项目如何被构建/安装。它不代表生产部署必须发布到PyPI。普通应用也可以采用可编辑安装或在镜像构建阶段安装项目。
 
 ---
 
@@ -290,7 +285,7 @@ volumes:
 - 启动：
 
   ```bash
-  docker compose up -d db #
+  docker compose up -d db # 启动
   docker compose ps # 查看状态：
   docker compose logs -f db #
   ```
@@ -314,7 +309,8 @@ volumes:
 * 含义：
   - postgresql：数据库类型。
   - asyncpg：使用的数据库驱动。
-  - app：数据库用户。
+  - app：数据库用户名。
+  - change_me：数据库用户对应的密码。
   - localhost:5432：数据库地址。
   - app_db：数据库名称。
 
@@ -1450,23 +1446,29 @@ SQLite 不完全等价于 PostgreSQL。涉及 PostgreSQL
 | 数据库权限       | 应用账号与迁移账号分离         |
 | 数据备份         | 迁移前做好备份和恢复验证       |
 
+1. 不要在每个请求中创建 Engine
+   - 在应用进程中创建一次，所有请求共享 Engine。
+
+2. 不要让每个 Worker 启动时执行迁移
+   - 部署前检查 --> 执行迁移 --> 验证结果 --> 启动fastapi workers
+
+3. Autogenerate 不能代替人工审核
+
+4. 需要区分：数据库结构迁移 与 数据迁移
+
 ### 21.1 Autogenerate 没有检测到模型
 
 检查：
 
-1.  `env.py` 是否设置 `target_metadata = Base.metadata`。
-2.  是否导入了所有模型模块。
-3.  模型是否继承同一个 `Base`。
-4.  是否连接到了预期数据库。
-5.  是否误把目标表排除在 `include_object` 等过滤逻辑之外。
+1. `env.py` 是否设置 `target_metadata = Base.metadata`。
+2. 是否导入了所有模型模块。
+3. 模型是否继承同一个 `Base`。
+4. 是否连接到了预期数据库。
+5. 是否误把目标表排除在 `include_object` 等过滤逻辑之外。
 
 ### 21.2 `NoSuchModuleError` 或驱动错误
 
-检查 URL 是否包含正确驱动：
-
-```text
-postgresql+asyncpg://...
-```
+检查 URL 是否包含正确驱动：`postgresql+asyncpg://...`
 
 并确认安装了 `asyncpg`。
 
@@ -1483,17 +1485,12 @@ docker compose logs db
 
 ### 21.4 `A transaction is already begun on this Session`
 
-同一个 Session 已经通过查询或执行语句自动开启事务，又显式调用了
-`begin()`。统一事务所有权，把相关读写放在同一事务边界内，避免重复开启。
+同一个 Session 已经通过查询或执行语句自动开启事务，又显式调用了`begin()`。统一事务所有权，把相关读写放在同一事务边界内，避免重复开启。
 
 ### 21.5 `Target database is not up to date`
 
-数据库 revision 落后于迁移脚本目录的
-head，先确认迁移分支和目标数据库，再决定是否执行：
-
-```bash
-uv run alembic upgrade head
-```
+数据库 revision 落后于迁移脚本目录的head，先确认迁移分支和目标数据库，再决定是否执行：
+`uv run alembic upgrade head`
 
 不要在不了解迁移分支状态时随意 stamp。
 
@@ -1503,47 +1500,74 @@ uv run alembic upgrade head
 
 ---
 
-## 22. 自主可控性与外部依赖
+## 二十二、 推荐的实际开发顺序
 
-技术 是否可自托管 说明
-
----
-
-FastAPI 是 开源 Python Web 框架
-SQLAlchemy 是 开源 ORM / SQL Toolkit
-Alembic 是 开源数据库迁移工具
-PostgreSQL 是 开源关系型数据库
-asyncpg 是 开源 PostgreSQL 异步驱动
-uv 是 本地可运行的 Python 工具链
-Docker Compose 是 本地/自建环境编排工具
-
-这套组合不要求绑定某个商业云数据库或 SaaS
-迁移平台。可以在本地、私有服务器或自建 Kubernetes 环境中运行。
-
-但"开源可自托管"不等于"没有运维成本"：数据库备份、恢复演练、监控、连接池、权限、迁移审查和版本升级仍需自行负责。
+| 阶段 | 任务                        | 验收标准                |
+| ---- | --------------------------- | ----------------------- |
+| 1    | uv 项目与依赖               | `uv sync` 成功          |
+| 2    | PostgreSQL                  | 容器健康，应用可连接    |
+| 3    | SQLAlchemy Engine / Session | 可执行简单查询          |
+| 4    | ORM Model                   | metadata 中存在目标表   |
+| 5    | Alembic 环境                | Autogenerate 能检测模型 |
+| 6    | 第一次迁移                  | 空数据库可升级到 head   |
+| 7    | Schema / Repository         | 创建和查询用户成功      |
+| 8    | Service / Transaction       | 成功提交，异常可回滚    |
+| 9    | FastAPI Swagger 中 CRUD     | 可用                    |
+| 10   | 测试与部署                  | CI 能验证迁移和 API     |
 
 ---
 
-## 23. 推荐的实际开发顺序
+## 二十三、建议掌握的知识层级
 
-阶段 任务 验收标准
+Python 后端数据库技术学习路线
 
----
+1. SQLAlchemy 基础
+   - Engine、Connection、Session
+   - DeclarativeBase、MetaData
+   - Mapped、mapped_column
+   - select、insert、update、delete
 
-1 uv 项目与依赖 `uv sync` 成功
-2 PostgreSQL 容器健康，应用可连接
-3 SQLAlchemy Engine / Session 可执行简单查询
-4 ORM Model metadata 中存在目标表
-5 Alembic 环境 Autogenerate 能检测模型
-6 第一次迁移 空数据库可升级到 head
-7 Schema / Repository 创建和查询用户成功
-8 Service / Transaction 成功提交，异常可回滚
-9 FastAPI Swagger 中 CRUD 可用
-10 测试与部署 CI 能验证迁移和 API
+2. SQLAlchemy 进阶
+   - AsyncSession
+   - 事务管理
+   - Relationship
+   - Lazy Loading / Eager Loading
+   - Connection Pool
+   - ORM 与 Core
 
----
+3. Alembic
+   - env.py
+   - target_metadata
+   - Autogenerate
+   - Revision Graph
+   - Merge Revision
+   - Schema Migration / Data Migration
 
-## 24. 最重要的心智模型
+4. PostgreSQL
+   - 数据类型
+   - 主键、外键、约束
+   - 索引
+   - 事务与锁
+   - MVCC
+   - EXPLAIN ANALYZE
+
+5. FastAPI 集成
+   - Depends
+   - Lifespan
+   - Session 生命周期
+   - Repository / Service
+   - 事务边界
+   - 异常处理
+
+6. 生产实践
+   - 数据库连接池配置
+   - 多环境配置
+   - CI/CD 数据库迁移
+   - RBAC
+   - 数据库备份与恢复
+   - PostgreSQL 主从与读写分离
+
+## 二十四、 最重要的心智模型
 
 ```text
                 开发期
@@ -1568,17 +1592,34 @@ Docker Compose 是 本地/自建环境编排工具
 FastAPI -> Service -> Repository
 ```
 
-记住下面六句话：
+- 记住下面六句话：
+  1. **FastAPI 管 HTTP，不管数据库结构迁移。**
+  2. **SQLAlchemy Model 描述结构，不会自动改动数据库。**
+  3. **Alembic 负责把结构变更保存成可审查、可追踪的迁移历史。**
+  4. **Autogenerate 生成候选脚本，必须人工审查。**
+  5. **Repository 管数据访问，Service 或 Unit of Work 统一管理事务。**
+  6. **生产环境把 Migration 作为独立部署步骤，不要让每个 Web Worker 启动时自行迁移。**
 
-1.  **FastAPI 管 HTTP，不管数据库结构迁移。**
-2.  **SQLAlchemy Model 描述结构，不会自动改动数据库。**
-3.  **Alembic 负责把结构变更保存成可审查、可追踪的迁移历史。**
-4.  **Autogenerate 生成候选脚本，必须人工审查。**
-5.  **Repository 管数据访问，Service 或 Unit of Work 统一管理事务。**
-6.  **生产环境把 Migration 作为独立部署步骤，不要让每个 Web Worker
-    启动时自行迁移。**
+### Alembic三种方案对比
 
-建议下一步深入掌握 SQLAlchemy 的
-`Engine`、`Connection`、`Session`、`AsyncSession`、`Transaction`
-之间的关系。理解这些对象，才能真正掌握 FastAPI
-数据库集成中的连接管理、事务边界和并发行为。
+| 维度            | Autogenerate | Alembic + 手写 SQL | 纯 SQL 文件    |
+| --------------- | ------------ | ------------------ | -------------- |
+| SQL 控制权      | 部分         | 完全               | 完全           |
+| 自动生成        | 有           | 无                 | 无             |
+| 版本管理        | 有           | 有                 | 自己实现       |
+| 执行追踪        | 有           | 有                 | 自己实现       |
+| 复杂迁移        | 需要修改     | 很适合             | 很适合         |
+| PostgreSQL 特性 | 需要审核     | 很适合             | 很适合         |
+| 自主可控性      | 较高         | 很高               | 很高           |
+| 维护成本        | 中           | 中                 | 取决于自建机制 |
+
+1. 纯 ‘Autogenerate’
+   - 执行 `alembic revision --autogenerate -m "add nickname and phone"`，
+   - 生成完整 Migration
+
+2. Alembic + 手写 SQL
+   - 执行`alembic revision -m "add nickname and phone"`,
+   - 生成 Migration 模板
+   - 自己编写SQL
+
+🔥新建走 「纯 Autogenerate」，修改、删除走 「 Alembic + 手写 SQL 」
