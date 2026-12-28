@@ -664,6 +664,10 @@ docker run -d \
   - -d 用于后台运行服务。
   - --rm 适合临时测试，不适合需要保留停止后容器的场景。
   - --restart=always 与 unless-stopped 有行为差异，后者尊重用户主动停止的状态。
+    1. no： 不自动重启
+    2. always： 始终尝试重启
+    3. on-failure： 异常退出时重启
+    4. unless-stopped： 除非人为停止，否则自动重启
 
 - 网络配置
 

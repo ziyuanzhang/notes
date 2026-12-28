@@ -1,0 +1,186 @@
+# docker-compose-demo
+
+```yaml
+services:
+  # ==========================
+  # 1. MySQL 数据库服务
+  # ==========================
+  mysql: # 应用名字
+    image: mysql:8.0 # image: 镜像名称:标签
+
+    # 容器环境变量
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wordpress
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+
+    # 数据持久化
+    volumes:
+      - mysql-data:/var/lib/mysql
+
+      # 自定义 MySQL 配置文件
+      - /app/myconf:/etc/mysql/conf.d:ro
+
+    # 网络
+    networks:
+      - blog
+
+    # 健康检查
+    healthcheck:
+      test:
+        - CMD
+        - mysqladmin
+        - ping
+        - -h
+        - 127.0.0.1
+        - -uroot
+        - -p$${MYSQL_ROOT_PASSWORD}
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    # 重启策略
+    restart: unless-stopped
+
+  # ==========================
+  # 2. WordPress 应用服务
+  # ==========================
+  wordpress: # 应用名字
+    image: wordpress
+
+    # 端口映射
+    ports:
+      - "127.0.0.1:8080:80" # 宿主机IP:宿主机端口:容器端口
+
+    # 数据库连接配置
+    environment:
+      WORDPRESS_DB_HOST: mysql:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${MYSQL_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+
+    # WordPress 数据持久化
+    volumes:
+      - wordpress-data:/var/www/html
+
+    # 网络
+    networks:
+      - blog
+
+    # 等待 MySQL 健康检查通过
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+    # 重启策略
+    restart: unless-stopped
+
+# ==========================
+# 3. 数据卷声明
+# ==========================
+volumes:
+  mysql-data:
+  wordpress-data:
+
+# ==========================
+# 4. 网络声明
+# ==========================
+networks:
+  blog:
+    driver: bridge
+```
+
+## 服务之间的完整工作原理
+
+1. 启动过程
+
+   ```text
+   docker compose up -d
+             │
+             ▼
+       读取 compose.yaml
+             │
+             ▼
+       解析环境变量 .env
+             │
+             ▼
+       检查镜像是否存在
+             │
+             ▼
+       创建 Docker 网络 blog
+             │
+             ▼
+       创建数据卷
+             │
+             ▼
+       创建 MySQL 容器
+             │
+             ▼
+       MySQL 初始化数据库
+             │
+             ▼
+       MySQL 健康检查通过
+             │
+             ▼
+       创建 WordPress 容器
+             │
+             ▼
+       WordPress 连接 MySQL
+             │
+             ▼
+       应用正常运行
+   ```
+
+   实际过程中，Docker Compose 会根据依赖关系协调服务的创建和启动。
+
+2. 两种通信方式
+
+   | 通信方向           | 地址           | 是否需要 ports |
+   | ------------------ | -------------- | -------------- |
+   | 浏览器 → WordPress | 127.0.0.1:8080 | 需要           |
+   | WordPress → MySQL  | mysql:3306     | 不需要         |
+
+   🔥 记住一个原则：容器之间通过 Docker 网络通信，宿主机通过端口映射访问容器。
+
+3. 服务名称、容器名称、镜像名称的区别
+
+   ```yaml
+   services:
+     mysql:
+       container_name: my-mysql # ❗不建议指定，通常Compose 会自动生成容器名称（有利于扩容）
+       image: mysql:8.0
+   ```
+
+   | 名称     | 值        | 作用                          |
+   | -------- | --------- | ----------------------------- |
+   | 服务名称 | mysql     | Compose 管理和容器间 DNS 通信 |
+   | 容器名称 | my-mysql  | Docker 容器的固定名称         |
+   | 镜像名称 | mysql:8.0 | 创建容器所使用的镜像          |
+
+   自动生成的，这样可以避免不同项目之间容器名称冲突。
+
+   ```text
+   项目名-mysql-1
+   项目名-wordpress-1
+   ```
+
+## 配置检查 🔥
+
+`docker compose config`: 会解析 Compose 文件，并输出合并、规范化后的配置。
+
+可以检查：
+
+- YAML 语法是否正确。
+- 环境变量是否成功解析。
+- 服务配置是否有效。
+- 网络和卷引用是否正确。
+
+启动前先执行：
+
+```bash
+docker compose config
+docker compose up -d
+docker compose ps
+```
