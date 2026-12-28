@@ -166,6 +166,16 @@ networks:
    项目名-wordpress-1
    ```
 
+- 只需要把每个项目拆解成：
+  1. 需要哪些服务？ → services
+  2. 每个服务使用什么镜像？ → image
+  3. 每个服务需要什么配置？ → environment
+  4. 服务之间如何通信？ → networks
+  5. 哪些数据需要保存？ → volumes
+  6. 哪些服务依赖其他服务？ → depends_on
+  7. 如何判断服务可用？ → healthcheck
+  8. 如何控制服务运行？ → restart
+
 ## 配置检查 🔥
 
 `docker compose config`: 会解析 Compose 文件，并输出合并、规范化后的配置。
