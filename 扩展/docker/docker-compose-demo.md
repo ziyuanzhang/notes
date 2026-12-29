@@ -97,10 +97,29 @@ MYSQL_ROOT_PASSWORD=your_strong_root_password
 MYSQL_PASSWORD=your_strong_app_password
 ```
 
-1. Compose 启动时自动扫描同目录下的 `.env`，将其中定义的键值对作为**模板变量**，替换 `compose.yaml` 中所有 `${VAR}` 占位符
+- compose.yaml怎么读取环境变量
+  1. Compose 启动时自动扫描同目录下的 `.env`，将其中定义的键值对作为**模板变量**，替换 `compose.yaml` 中所有 `${VAR}` 占位符
 
-2. 如果 `.env` 不在同目录，可以通过命令行参数指定：`docker compose --env-file ./config/prod.env up -d`;
-   但注意：`--env-file`指定的文件**仅用于替换 Compose 文件中的 `${VAR}`**，不会自动注入到容器内部
+  2. 如果 `.env` 不在同目录，可以通过命令行参数指定：`docker compose --env-file ./config/prod.env up -d`;
+     但注意：`--env-file`指定的文件**仅用于替换 Compose 文件中的 `${VAR}`**，不会自动注入到容器内部
+
+- 两种写法在 YAML 中代表不同的数据结构：
+
+  | 写法         | 数据结构              | 含义             |
+  | :----------- | :-------------------- | :--------------- |
+  | `key: value` | **映射（Map/字典）**  | 一个键对应一个值 |
+  | `- value`    | **序列（List/数组）** | 一组有序的元素   |
+
+  为什么有的用列表，有的用键值对？ 取决于 Compose 规范中该字段的定义：
+
+  | 字段          | 类型   | 原因                           |
+  | :------------ | :----- | :----------------------------- |
+  | `image`       | 字符串 | 一个容器只能用一个镜像         |
+  | `restart`     | 字符串 | 重启策略只能选一种             |
+  | `volumes`     | 列表   | 可以挂载多个卷                 |
+  | `ports`       | 列表   | 可以映射多个端口               |
+  | `networks`    | 列表   | 可以加入多个网络               |
+  | `environment` | 映射   | 多个环境变量，每个有唯一的 key |
 
 ## 服务之间的完整工作原理
 
