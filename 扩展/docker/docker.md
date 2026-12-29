@@ -501,7 +501,7 @@ RUN echo "Building ${APP_VERSION}"
 
 - 为什么要分成两个，只用 CMD 不行吗？
 
-  如果只写 `CMD ["python", "app.py"]`，那么 `docker run my-api worker.py `时，**整条命令**（连 python 带 app.py）都会被 `worker.py` 顶掉，容器会尝试直接执行 `worker.py` 这个文件——它不是可执行程序，多半直接报错。
+  如果只写 `CMD ["python", "app.py"]`，那么 `docker run my-api worker.py`时，**整条命令**（连 python 带 app.py）都会被 `worker.py` 顶掉，容器会尝试直接执行 `worker.py` 这个文件——它不是可执行程序，多半直接报错。
 
   用 ENTRYPOINT 把"python"锁死，用户传参时只换脚本名，永远不会把解释器弄丢。所以笔记总结的用途就是：ENTRYPOINT 固定启动程序，CMD 提供默认参数。
 
@@ -929,7 +929,7 @@ networks:
   ```
 
 - 项目名称通过 `COMPOSE_PROJECT_NAME` 环境变量 或 命令行参数设置，优先级从高到低如下：
-  1. 命令行 `-p` 参数：`docker compose -p myproject up `
+  1. 命令行 `-p` 参数：`docker compose -p myproject up`
   2. 环境变量 `COMPOSE_PROJECT_NAME`：可在 `.env` 文件或 Shell 中设置
   3. Compose 文件顶层 `name:` 字段：`name: myproject`（需 Compose V2）
   4. 默认值：Compose 文件所在目录的名称
@@ -941,8 +941,8 @@ networks:
 | image          | 指定镜像                                            |
 | build          | 从 Dockerfile 构建                                  |
 | container_name | 指定容器名称                                        |
-| ports          | 端口映射                                            |
-| expose         | 声明服务内部端口                                    |
+| ports          | 端口映射 [宿主机IP:]宿主机端口:容器端口[/协议]      |
+| expose         | 仅声明 服务内部端口（默认不配置）                   |
 | environment    | 设置环境变量                                        |
 | env_file       | 读取环境变量文件                                    |
 | volumes        | 挂载存储                                            |
