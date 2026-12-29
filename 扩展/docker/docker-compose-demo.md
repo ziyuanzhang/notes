@@ -35,7 +35,7 @@ services:
         - -h
         - 127.0.0.1
         - -uroot
-        - -p$${MYSQL_ROOT_PASSWORD}
+        - -p$${MYSQL_ROOT_PASSWORD} # $$ 是 Compose 的转义语法，作用是"输出一个字面量 $"，而不是读取变量
       interval: 10s
       timeout: 5s
       retries: 10
@@ -92,6 +92,16 @@ networks:
     driver: bridge
 ```
 
+```dotenv
+MYSQL_ROOT_PASSWORD=your_strong_root_password
+MYSQL_PASSWORD=your_strong_app_password
+```
+
+1. Compose 启动时自动扫描同目录下的 `.env`，将其中定义的键值对作为**模板变量**，替换 `compose.yaml` 中所有 `${VAR}` 占位符
+
+2. 如果 `.env` 不在同目录，可以通过命令行参数指定：`docker compose --env-file ./config/prod.env up -d`;
+   但注意：`--env-file`指定的文件**仅用于替换 Compose 文件中的 `${VAR}`**，不会自动注入到容器内部
+
 ## 服务之间的完整工作原理
 
 1. 启动过程
@@ -112,7 +122,7 @@ networks:
        创建 Docker 网络 blog
              │
              ▼
-       创建数据卷
+         创建数据卷
              │
              ▼
        创建 MySQL 容器
@@ -165,6 +175,12 @@ networks:
    项目名-mysql-1
    项目名-wordpress-1
    ```
+
+   - 项目名称通过 `COMPOSE_PROJECT_NAME` 环境变量 或 命令行参数设置，优先级从高到低如下：
+     1. 命令行 `-p` 参数：`docker compose -p myproject up `
+     2. 环境变量 `COMPOSE_PROJECT_NAME`：可在 `.env` 文件或 Shell 中设置
+     3. Compose 文件顶层 `name:` 字段：`name: myproject`（需 Compose V2）
+     4. 默认值：Compose 文件所在目录的名称
 
 - 只需要把每个项目拆解成：
   1. 需要哪些服务？ → services

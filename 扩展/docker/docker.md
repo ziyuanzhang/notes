@@ -2,6 +2,27 @@
 
 <img src="./img/Docker_0_知识体系总览.png" alt="Docker_知识体系总览" width=800>
 
+## 目录
+
+- [第一部分：Docker 基础认知](#第一部分docker-基础认知)
+- [第二部分：Docker 核心架构](#第二部分docker-核心架构)
+  1. Docker Client 、Docker Daemon、containerd 、runc、Registry、Docker Desktop
+
+- [第三部分：Docker 核心对象](#第三部分docker-核心对象)
+  1. Image、Container、Network、Volume、Dockerfile、Compose
+
+- [第四部分：Dockerfile 与镜像构建](#第四部分dockerfile-与镜像构建)
+- [第五部分：容器运行与生命周期](#第五部分容器运行与生命周期)
+- [第六部分：Docker Compose](#第六部分docker-compose)
+  1. 顶级元素：services、volumes、networks、configs、secrets、name（项目名称）、include、extensions；
+  2. services 常见配置：image、build、container_name、ports、expose、environment、env_file、volumes、networks、depends_on、restart、command、entrypoint、healthcheck、deploy、resources；
+
+- [第七部分：Docker 底层原理](#第七部分docker-底层原理)
+- [第八部分：生产环境实践](#第八部分生产环境实践)
+- [总结](#总结)
+- [附录 A. Docker 常用命令体系](#附录-b-镜像下载失败与故障排查)
+- [附录 B. 镜像下载失败与故障排查](#附录-b-镜像下载失败与故障排查)
+
 ## 第一部分：Docker 基础认知
 
 ### 1.1. Docker 是什么？
@@ -51,6 +72,13 @@ Docker 采用 Client-Server 架构。
 | runc           | 创建和运行 OCI 容器        | 运行时层   |
 | Registry       | 存储和分发镜像             | 分发层     |
 | Docker Desktop | macOS/Windows 桌面运行环境 | 平台层     |
+
+containerd 是“调度员”，负责准备材料（拉镜像、解压 rootfs、生成配置）、安排顺序、管理状态；
+runc 是“施工队”，拿到材料后真正动手把容器进程创建出来。
+containerd 可以管理成百上千个 runc 实例4。
+
+调用链路（以 Kubernetes 为例）：
+kubelet → containerd（via CRI）→ runc → Linux 内核（namespaces/cgroups）→ 容器进程
 
 ### 2.1 Docker Client
 
@@ -128,6 +156,22 @@ Linux 虚拟机
 
    使用 Docker Desktop 的 WSL2 后端时，通常不需要用户手动安装 Ubuntu 发行版。
 
+```text
+用户在 Windows/macOS 终端执行 docker run
+    ↓
+本地 Docker Client（客户端，封装 API 请求）
+    ↓ （命名管道 / Socket 转发）
+Docker Desktop 代理层（跨系统通信）
+    ↓
+Linux 虚拟机内部的 dockerd（服务端）
+    ↓
+containerd（管理容器生命周期）
+    ↓
+runc（调用 Linux 内核 Namespace/Cgroups 创建容器）
+    ↓
+容器进程运行
+```
+
 ### 2.4 Docker Registry
 
 Registry 是镜像仓库，用于存储、管理和分发 Docker 镜像。
@@ -151,6 +195,11 @@ Registry 是镜像仓库，用于存储、管理和分发 Docker 镜像。
 - 例： `docker pull nginx:1.27`
   - nginx：Repository。
   - 1.27：Tag。
+
+- 这里的 nginx为什么是 镜像项目，而不是 镜像本身
+
+  在 Docker 的层级体系中，nginx 只是一个名字，它下面包含了成百上千个不同版本、不同架构的镜像。
+  只有当 nginx 加上具体的 Tag（如 1.27）或 Digest 时，它才指向一个具体的 Image
 
 ---
 
@@ -210,7 +259,7 @@ Container
   - 容器拥有自己的可写层。
   - 容器可以挂载外部存储。
   - 容器删除时，可写层也会被删除。
-  - Volume 和 Bind Mount 中的数据不随普通容器删除而自动删除。
+  - Volume 和 Bind Mount 中的数据不随普通容器删除 而自动删除。
 
 ### 3.4. Network：网络
 
@@ -249,23 +298,27 @@ Container
   └──────────────┘
   ```
 
-  容器之间可以使用 "服务名称" 或 "容器名称" 访问，不需要手动记 IP。
+  容器之间可以使用 "服务名称" 或 "容器名称" 访问，不需要手动记 IP。  
+  原理：Docker内置**嵌入式DNS服务器**，自动将“容器名称”解析为“动态IP”。
 
 ### 3.5. Volume：数据存储
 
 Volume 用于实现容器数据持久化。
 
-- Docker 的挂载类型主要有三种：命名卷、绑定挂载和 tmpfs
+- Docker 的挂载类型主要有三种：命名卷、绑定挂载、tmpfs
 
   | 类型         | 数据位置              | 是否持久化到磁盘     | 管理方式    |
   | ------------ | --------------------- | -------------------- | ----------- |
   | Named Volume | Docker 管理的存储位置 | 是                   | Docker 管理 |
   | Bind Mount   | 宿主机指定路径        | 取决于宿主机文件系统 | 用户管理    |
   | tmpfs        | 宿主机内存            | 否                   | 内存管理    |
+  - Named Volume：生产环境数据库、需要持久化的业务数据（Docker 全权管理，最安全）。
+  - Bind Mount：开发环境代码热更新、配置文件注入（宿主机路径直接映射，所见即所得）。
+  - tmpfs：敏感信息（密钥/Token）、高速临时缓存（纯内存，不落盘，重启即焚）
 
 #### 3.5.1 Named Volume: Docker 创建和管理
 
-`docker volume create mysql-data`
+创建：`docker volume create mysql-data`  
 挂载：`docker run -d --name mysql  -v mysql-data:/var/lib/mysql mysql:8.0`
 
 特点：
@@ -334,25 +387,30 @@ Dockerfile 是构建镜像的说明书，不是容器配置文件。
 
 ### 4.2. Dockerfile 常见指令
 
-| 指令        | 作用                     | 是否常用 |
-| ----------- | ------------------------ | -------- |
-| FROM        | 指定基础镜像             | 必需     |
-| WORKDIR     | 设置工作目录             | 常用     |
-| COPY        | 复制文件                 | 常用     |
-| ADD         | 复制文件，支持额外处理   | 慎用❗   |
-| RUN         | 构建阶段执行命令         | 常用     |
-| ENV         | 设置环境变量             | 常用     |
-| ARG         | 定义构建参数             | 常用     |
-| EXPOSE      | 声明容器监听端口         | 常用     |
-| CMD         | 设置默认启动命令         | 常用     |
-| ENTRYPOINT  | 设置容器入口程序         | 常用     |
-| USER        | 指定运行用户             | 推荐     |
-| VOLUME      | 声明挂载点               | 了解     |
-| LABEL       | 设置镜像元数据           | 常用     |
-| HEALTHCHECK | 定义容器健康检查         | 推荐     |
-| STOPSIGNAL  | 设置停止容器的信号       | 了解     |
-| SHELL       | 修改 Shell 指令解释方式  | 了解     |
-| ONBUILD     | 定义下游镜像构建触发指令 | 了解     |
+| 指令        | 作用                     | 是否常用                |
+| ----------- | ------------------------ | ----------------------- |
+| FROM        | 指定基础镜像             | 必需                    |
+| WORKDIR     | 设置工作目录             | 常用（整体替换）        |
+| COPY        | 复制文件                 | 常用                    |
+| ADD         | 复制文件，支持额外处理   | 慎用❗                  |
+| RUN         | 构建阶段执行命令         | 常用                    |
+| ENV         | 设置环境变量             | 常用（键值合并）        |
+| ARG         | 定义构建参数             | 常用                    |
+| EXPOSE      | 声明容器监听端口         | 常用（由 Compose 决定） |
+| CMD         | 设置默认启动命令         | 常用（整体替换）        |
+| ENTRYPOINT  | 设置容器入口程序         | 常用（整体替换）        |
+| USER        | 指定运行用户             | 推荐（整体替换）        |
+| VOLUME      | 声明挂载点               | 了解（键值合并）        |
+| LABEL       | 设置镜像元数据           | 常用（键值合并）        |
+| HEALTHCHECK | 定义容器健康检查         | 推荐（整体替换）        |
+| STOPSIGNAL  | 设置停止容器的信号       | 了解（整体替换）        |
+| SHELL       | 修改 Shell 指令解释方式  | 了解                    |
+| ONBUILD     | 定义下游镜像构建触发指令 | 了解                    |
+
+- 构建时指令（FROM/COPY/RUN/ARG）不可覆盖；
+- 运行时指令（CMD/ENV/VOLUME/HEALTHCHECK 等）Compose 说了算。
+
+  Compose 的哲学就是：镜像是"出厂默认"，Compose 是"现场调参"，现场永远大于出厂。
 
 #### 4.2.1 FROM: 指定基础镜像
 
@@ -366,10 +424,24 @@ Dockerfile 是构建镜像的说明书，不是容器配置文件。
 
 ```dockerfile
 COPY requirements.txt .
+# COPY pyproject.toml uv.lock ./      【uv】
+
 COPY src/ ./src/
 ```
 
 ❗ 注意：COPY 的源路径相对于构建上下文，不是 Dockerfile 所在目录。
+
+- 构建上下文：docker build 时传给守护进程的整个目录树，由命令最后一个参数决定：
+
+  ```bash
+  docker build -f docker/Dockerfile .        # 上下文 = 当前目录
+  docker build -f docker/Dockerfile ./app    # 上下文 = ./app
+  ```
+
+  - 源路径解析规则
+    - 源路径相对**上下文根目录**，不是相对 Dockerfile 所在目录；
+    - 不能使用 `../`跳出上下文（会被拒绝）；
+    - 支持通配符，如 `COPY *.py /app/`。
 
 #### 4.2.4 RUN: 在构建镜像期间执行命令
 
@@ -577,8 +649,8 @@ CMD ["python", "-m", "src.main"]
 1. 构建：`docker build -t my-api:1.0 .`
 
    参数：
-   - -t：指定镜像名称和标签。
-   - .：指定构建上下文为当前目录。
+   - `-t`：指定镜像名称和标签。
+   - `.`：指定构建上下文为当前目录。
 
 2. 添加标签: `docker image tag my-api:1.0 username/my-api:1.0`
 3. 登录仓库：`docker login`
@@ -622,6 +694,7 @@ Created: 已创建，尚未运行
    │
    ▼
 docker start: Running 正在运行
+   │
    ├── docker stop:  Stopped 已停止
    │
    └── docker rm -f: Removed 已删除
@@ -696,11 +769,11 @@ docker run -d \
 
 - 环境配置
 
-| 参数       | 作用             |
-| ---------- | ---------------- |
-| -e         | 设置环境变量     |
-| --env-file | 读取环境变量文件 |
-| -u         | 指定容器运行用户 |
+  | 参数       | 作用             |
+  | ---------- | ---------------- |
+  | -e         | 设置环境变量     |
+  | --env-file | 读取环境变量文件 |
+  | -u         | 指定容器运行用户 |
 
 - 资源限制
 
@@ -804,9 +877,9 @@ Docker Compose 是 Docker 官方提供的多容器应用定义和管理工具。
 
 ```yaml
 services:
-  api:
+  api: # 应用名字
     build: .
-    container_name: my-api
+    container_name: my-api # 容器名称（一般不设，影响扩容）
     ports:
       - "8000:8000"
     depends_on:
@@ -815,7 +888,7 @@ services:
       - app-network
 
   db:
-    image: postgres:17
+    image: postgres:17 # 镜像名称
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: change-me
@@ -846,14 +919,20 @@ networks:
 | include    | 引入其他 Compose 配置 | 进阶     |
 | extensions | 扩展字段              | 进阶     |
 
-Compose 会根据项目名称管理相关资源，例如：
+- Compose 会根据“项目名称”管理相关资源，例如：
 
-```text
-  myproject-api-1
-  myproject-db-1
-  myproject_default
-  myproject_postgres-data
-```
+  ```text
+    myproject-api-1
+    myproject-db-1
+    myproject_default
+    myproject_postgres-data
+  ```
+
+- 项目名称通过 `COMPOSE_PROJECT_NAME` 环境变量 或 命令行参数设置，优先级从高到低如下：
+  1. 命令行 `-p` 参数：`docker compose -p myproject up `
+  2. 环境变量 `COMPOSE_PROJECT_NAME`：可在 `.env` 文件或 Shell 中设置
+  3. Compose 文件顶层 `name:` 字段：`name: myproject`（需 Compose V2）
+  4. 默认值：Compose 文件所在目录的名称
 
 ### 6.4 services 常见配置
 
@@ -898,6 +977,14 @@ services:
       timeout: 5s
       retries: 5
 ```
+
+`db` 服务定义了 `healthcheck（pg_isready -U app）`。  
+`api` 的 `depends_on` 指定 `condition: service_healthy`，意思是：**Compose 会等到 `db` 的健康检查连续通过、状态变为 `healthy` 后，才创建并启动 `api` 容器**。
+
+- Compose 规定 condition 的三个值：
+  1. service_started： 依赖容器已启动（默认行为）
+  2. service_healthy： 依赖容器的 healthcheck 通过后才启动当前服务
+  3. service_completed_successfully： 依赖容器成功退出（退出码 0）后才启动
 
 这比简单依赖启动顺序更加可靠。但应用本身仍然应该具备数据库连接重试机制。
 
