@@ -1,4 +1,4 @@
-# SQLAlchemy 2.0
+# SQLAlchemy 2.0_2 Core与ORM
 
 ```bash
 ① Engine
@@ -33,267 +33,7 @@
    raiseload
 ```
 
-## 一、 Core 和 ORM 的本质区别
-
-1. Core 直接操作 SQL；
-2. ORM 先操作 Python 对象，再由 flush() 自动转换成 SQL，最终仍然是调用 Connection.execute() 去执行。
-   - ORM = Session（对象管理） + Flush（生成 SQL） + Connection.execute（真正执行 SQL） + Commit（提交事务）。
-
-- Core（Connection.execute）
-
-```bash
-
-# Core（Connection.execute）
-execute()
-    │
-    ▼
-数据库立即执行 SQL
-    │
-    ▼
-数据进入数据库事务
-    │
-    ├── commit() → 永久保存
-    └── rollback() → 撤销修改
-```
-
-- ORM（Session.add）
-
-```bash
-# ORM（Session.add）
-
-session.add()
-    │
-    ▼
-仅放入 Session 内存（Identity Map）
-    │
-    ▼
-flush()
-    │
-    ▼
-数据库执行 SQL（execute）
-    │
-    ▼
-数据进入数据库事务
-    │
-    ▼
-commit()
-```
-
-### SQLAlchemy 完整执行流程（Core）
-
-```bash
-程序开始
-    │
-    ▼
-Engine（连接池）
-    │
-    ▼
-获取 Connection
-(engine.connect())
-    │
-    ▼
-BEGIN（implicit）
-（第一次 execute() 时自动开始事务）
-    │
-    ▼
-Connection.execute(sql)
-    │
-    ├── ① SQLAlchemy 解析 SQL
-    │
-    ├── ② 绑定参数（:id → ? / %s）
-    │
-    ├── ③ 调用 DBAPI
-    │       cursor.execute(...)
-    │
-    ├── ④ SQL 发送到数据库服务器
-    │
-    ├── ⑤ 数据库真正执行 SQL
-    │       （INSERT / UPDATE / DELETE / SELECT）
-    │
-    ├── ⑥ 如果是查询
-    │       数据库返回结果集(ResultSet)
-    │
-    ├── ⑦ SQLAlchemy 包装成
-    │       Result / CursorResult
-    │
-    └── ⑧ 如果是修改数据
-    │       修改已经发生
-    │       但仅存在于当前事务(Transaction)
-    │
-    ▼
-继续执行更多 SQL（可多次 execute）
-    │
-    ├───────────────┐
-    │               │
-    ▼               ▼
-commit()        rollback()
-    │               │
-    ▼               ▼
-数据库确认修改     数据库撤销当前事务所有修改
-永久保存数据       （数据库恢复到事务开始前）
-    │               │
-    └──────┬────────┘
-           │
-           ▼
-Connection.close()
-（连接归还连接池）
-```
-
-### ORM 完整执行流程
-
-ORM 多了一层 Session 内存管理。
-
-```bash
-程序开始
-    │
-    ▼
-Engine
-    │
-    ▼
-Session(engine)
-    │
-    ▼
-Identity Map（Session 内存）
-    │
-    ▼
-session.add(user)
-    │
-    ├── User对象加入 Session
-    ├── 标记为 New
-    └── 此时没有发送 SQL
-    │
-    ▼
-session.flush()
-（commit 前通常自动调用）
-    │
-    ├── Session 检查所有对象变化
-    │
-    ├── 生成 INSERT / UPDATE / DELETE SQL
-    │
-    ├── 获取 Connection
-    │
-    ├── BEGIN（implicit）
-    │
-    ├── Connection.execute(...)
-    │
-    ├── SQL 真正发送到数据库
-    │
-    └── 数据进入当前事务
-    │
-    ▼
-session.commit()
-    │
-    ├── 若尚未 flush
-    │       自动 flush()
-    │
-    ├── Connection.commit()
-    │
-    └── 数据永久保存
-    │
-    ▼
-Session.close()
-
-```
-
-### execute() 内部到底发生了什么？
-
-```bash
-Connection.execute()
-        │
-        ▼
-① 检查是否已有事务
-        │
-        ├── 没有
-        │      │
-        │      ▼
-        │   BEGIN（implicit）
-        │
-        └── 已有事务
-               │
-               ▼
-② SQLAlchemy 编译 SQL
-        │
-        ▼
-③ 绑定参数
-        │
-        ▼
-④ 调用 DBAPI
-        │
-        ▼
-cursor.execute(...)
-        │
-        ▼
-⑤ 数据库收到 SQL
-        │
-        ▼
-⑥ 数据库执行 SQL
-        │
-        ├── SELECT
-        │       │
-        │       ▼
-        │   返回 ResultSet
-        │
-        ├── INSERT
-        │
-        ├── UPDATE
-        │
-        └── DELETE
-        │
-        ▼
-⑦ SQLAlchemy 包装结果
-        │
-        ▼
-Result / CursorResult
-        │
-        ▼
-返回给 Python
-```
-
-⚠️ 注意：execute() 到这里就结束了，它绝不会自动调用 commit()。
-
-### commit() 内部做了什么？
-
-它只是告诉数据库：当前事务中的所有修改 ---> 正式生效
-
-```bash
-Connection.commit()
-        │
-        ▼
-DBAPI.commit()
-        │
-        ▼
-数据库 COMMIT
-        │
-        ├── Undo Log 清理（或标记）
-        ├── MVCC 新版本变为可见
-        ├── WAL / Redo Log 保证持久化
-        └── 事务结束
-        │
-        ▼
-其他事务现在可以看到这些修改
-```
-
-### rollback() 内部做了什么？
-
-```bash
-Connection.rollback()
-        │
-        ▼
-DBAPI.rollback()
-        │
-        ▼
-数据库回滚事务
-        │
-        ├── 撤销 INSERT
-        ├── 撤销 UPDATE
-        ├── 撤销 DELETE
-        └── 恢复事务开始前的数据
-        │
-        ▼
-事务结束
-```
-
-## 二、MetaData：数据库元数据
+## 一、MetaData：数据库元数据
 
 1. Metadata（元数据）：描述数据库的数据；
    - 不是用户数据。
@@ -379,7 +119,7 @@ DBAPI.rollback()
    - 因此：Base.metadata 就是：MetaData()
    - 所以：Base.metadata.create_all(engine)和：metadata.create_all(engine)本质一样。
 
-### Core 与 ORM 的关系
+## Core 与 ORM 的关系
 
 ```bash
                     SQLAlchemy
@@ -455,9 +195,269 @@ DBAPI.rollback()
 - Core 需要手工创建 Table 和 Column；
 - ORM 通过声明式类自动生成这些对象。无论使用哪种方式，最终都会得到相同的 Table 元数据，再由它生成 SQL、创建表、执行查询和维护对象映射。
 
+## 二、 Core 和 ORM 的本质区别
+
+1. Core 直接操作 SQL；
+2. ORM 先操作 Python 对象，再由 flush() 自动转换成 SQL，最终仍然是调用 Connection.execute() 去执行。
+   - ORM = Session（对象管理） + Flush（生成 SQL） + Connection.execute（真正执行 SQL） + Commit（提交事务）。
+
+- Core（Connection.execute）
+
+  ```bash
+
+  # Core（Connection.execute）
+  execute()
+      │
+      ▼
+  数据库立即执行 SQL
+      │
+      ▼
+  数据进入数据库事务
+      │
+      ├── commit() → 永久保存
+      └── rollback() → 撤销修改
+  ```
+
+- ORM（Session.add）
+
+  ```bash
+  # ORM（Session.add）
+
+  session.add()
+      │
+      ▼
+  仅放入 Session 内存（Identity Map）
+      │
+      ▼
+  flush()
+      │
+      ▼
+  数据库执行 SQL（execute）
+      │
+      ▼
+  数据进入数据库事务
+      │
+      ▼
+  commit()
+  ```
+
+### 2.1 SQLAlchemy 完整执行流程（Core）
+
+```bash
+程序开始
+    │
+    ▼
+Engine（连接池）
+    │
+    ▼
+获取 Connection
+(engine.connect())
+    │
+    ▼
+BEGIN（implicit）
+（第一次 execute() 时自动开始事务）
+    │
+    ▼
+Connection.execute(sql)
+    │
+    ├── ① SQLAlchemy 解析 SQL
+    │
+    ├── ② 绑定参数（:id → ? / %s）
+    │
+    ├── ③ 调用 DBAPI
+    │       cursor.execute(...)
+    │
+    ├── ④ SQL 发送到数据库服务器
+    │
+    ├── ⑤ 数据库真正执行 SQL
+    │       （INSERT / UPDATE / DELETE / SELECT）
+    │
+    ├── ⑥ 如果是查询
+    │       数据库返回结果集(ResultSet)
+    │
+    ├── ⑦ SQLAlchemy 包装成
+    │       Result / CursorResult
+    │
+    └── ⑧ 如果是修改数据
+    │       修改已经发生
+    │       但仅存在于当前事务(Transaction)
+    │
+    ▼
+继续执行更多 SQL（可多次 execute）
+    │
+    ├───────────────┐
+    │               │
+    ▼               ▼
+commit()        rollback()
+    │               │
+    ▼               ▼
+数据库确认修改     数据库撤销当前事务所有修改
+永久保存数据       （数据库恢复到事务开始前）
+    │               │
+    └──────┬────────┘
+           │
+           ▼
+Connection.close()
+（连接归还连接池）
+```
+
+### 2.2 ORM 完整执行流程
+
+ORM 多了一层 Session 内存管理。
+
+```bash
+程序开始
+    │
+    ▼
+Engine
+    │
+    ▼
+Session(engine)
+    │
+    ▼
+Identity Map（Session 内存）
+    │
+    ▼
+session.add(user)
+    │
+    ├── User对象加入 Session
+    ├── 标记为 New
+    └── 此时没有发送 SQL
+    │
+    ▼
+session.flush()
+（commit 前通常自动调用）
+    │
+    ├── Session 检查所有对象变化
+    │
+    ├── 生成 INSERT / UPDATE / DELETE SQL
+    │
+    ├── 获取 Connection
+    │
+    ├── BEGIN（implicit）
+    │
+    ├── Connection.execute(...)
+    │
+    ├── SQL 真正发送到数据库
+    │
+    └── 数据进入当前事务
+    │
+    ▼
+session.commit()
+    │
+    ├── 若尚未 flush
+    │       自动 flush()
+    │
+    ├── Connection.commit()
+    │
+    └── 数据永久保存
+    │
+    ▼
+Session.close()
+
+```
+
+### 2.3 execute() 内部到底发生了什么？
+
+```bash
+Connection.execute()
+        │
+        ▼
+① 检查是否已有事务
+        │
+        ├── 没有
+        │      │
+        │      ▼
+        │   BEGIN（implicit）
+        │
+        └── 已有事务
+               │
+               ▼
+② SQLAlchemy 编译 SQL
+        │
+        ▼
+③ 绑定参数
+        │
+        ▼
+④ 调用 DBAPI
+        │
+        ▼
+cursor.execute(...)
+        │
+        ▼
+⑤ 数据库收到 SQL
+        │
+        ▼
+⑥ 数据库执行 SQL
+        │
+        ├── SELECT
+        │       │
+        │       ▼
+        │   返回 ResultSet
+        │
+        ├── INSERT
+        │
+        ├── UPDATE
+        │
+        └── DELETE
+        │
+        ▼
+⑦ SQLAlchemy 包装结果
+        │
+        ▼
+Result / CursorResult
+        │
+        ▼
+返回给 Python
+```
+
+⚠️ 注意：execute() 到这里就结束了，它绝不会自动调用 commit()。
+
+### 2.4 commit() 内部做了什么？
+
+它只是告诉数据库：当前事务中的所有修改 ---> 正式生效
+
+```bash
+Connection.commit()
+        │
+        ▼
+DBAPI.commit()
+        │
+        ▼
+数据库 COMMIT
+        │
+        ├── Undo Log 清理（或标记）
+        ├── MVCC 新版本变为可见
+        ├── WAL / Redo Log 保证持久化
+        └── 事务结束
+        │
+        ▼
+其他事务现在可以看到这些修改
+```
+
+### 2.5 rollback() 内部做了什么？
+
+```bash
+Connection.rollback()
+        │
+        ▼
+DBAPI.rollback()
+        │
+        ▼
+数据库回滚事务
+        │
+        ├── 撤销 INSERT
+        ├── 撤销 UPDATE
+        ├── 撤销 DELETE
+        └── 恢复事务开始前的数据
+        │
+        ▼
+事务结束
+```
+
 ## 三、处理数据
 
-### 1. 使用 INSERT 语句
+### 3.1. 使用 INSERT 语句
 
 如何利用 Table 元数据生成 INSERT SQL，并把 Python 数据写入数据库。
 
@@ -560,7 +560,7 @@ DBAPI cursor.execute(sql, params)
     # ⚠️注意：这里靠的是顺序匹配。不是名称匹配
   ```
 
-### 2. 使用 SELECT 语句
+### 3.2. 使用 SELECT 语句
 
 - 整体知识结构
 
@@ -670,7 +670,7 @@ SELECT
     WHERE EXISTS(...)
   ```
 
-### 3. 使用 UPDATE 和 DELETE 语句
+### 3.3. 使用 UPDATE 和 DELETE 语句
 
 - UPDATE 可以引用列：
 
