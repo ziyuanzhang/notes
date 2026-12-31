@@ -22,6 +22,7 @@
 - [总结](#总结)
 - [附录 A. Docker 常用命令体系](#附录-b-镜像下载失败与故障排查)
 - [附录 B. 镜像下载失败与故障排查](#附录-b-镜像下载失败与故障排查)
+- [附录 C. 启动](#附录-c-启动)
 
 ## 第一部分：Docker 基础认知
 
@@ -312,6 +313,7 @@ Volume 用于实现容器数据持久化。
   | Named Volume | Docker 管理的存储位置 | 是                   | Docker 管理 |
   | Bind Mount   | 宿主机指定路径        | 取决于宿主机文件系统 | 用户管理    |
   | tmpfs        | 宿主机内存            | 否                   | 内存管理    |
+
   - Named Volume：生产环境数据库、需要持久化的业务数据（Docker 全权管理，最安全）。
   - Bind Mount：开发环境代码热更新、配置文件注入（宿主机路径直接映射，所见即所得）。
   - tmpfs：敏感信息（密钥/Token）、高速临时缓存（纯内存，不落盘，重启即焚）
@@ -1418,3 +1420,45 @@ Docker 容器并不是绝对安全的隔离边界。
    # 查看构建缓存
    docker builder du
    ```
+
+## 附录 C. 启动
+
+### 本地启动
+
+先手动启动 Docker Desktop 软件，然后通过命令行启动: `docker compose up -d [db(服务名)]`
+
+### 远程启动
+
+线上没有 Docker Desktop，只有 Docker Engine，它是系统服务，不需要手动"打开"：
+
+1. 安装：通过包管理器安装 `docker-ce`;
+2. 启动并设置开机自启：
+
+   ```bash
+       systemctl enable docker   # 设置开机自启（关键！）
+       systemctl start docker    # 启动 Docker 引擎
+
+      # == 1. 确认 Docker 引擎在运行 ==================
+         sudo systemctl status docker   # 看到 active (running) 就 OK
+         # 或
+         docker info                    # 能返回信息就说明引擎正常
+      # == 2. 然后才能执行 docker 命令 ==================
+         docker ps
+         docker compose up -d
+         docker pull xxx
+   ```
+
+3. 管理：纯命令行操作，`systemctl "start/stop/restart" docker` 控制服务;
+
+- 逻辑关系： Docker 引擎（dockerd 守护进程）是"地基"，所有 docker 命令都是客户端，需要连接到这个守护进程才能工作。地基没起来，命令自然全部报错——这和你本地遇到的报错是同一个原理
+
+- 一个常见坑：权限问题
+  线上默认只有 root 能执行 docker 命令，每次加 sudo 很麻烦。解决办法是把当前用户加入 docker 组：
+
+  ```bash
+  sudo usermod -aG docker $USER # 退出当前用户，重新登录，才能生效
+
+  newgrp docker    # 让当前会话立即生效，无需重新登录
+  ```
+
+  之后就能直接敲 docker ps 而不用加 sudo 了
